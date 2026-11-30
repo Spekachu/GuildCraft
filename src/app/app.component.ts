@@ -1,7 +1,15 @@
 import { Component, HostListener, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { GuildPlannerService } from './services/guild-planner.service';
-import { CLIMATE_META, ClimateZone, GuildSpecies, LAYER_META } from './data/guild-species';
+import {
+  CLIMATE_META,
+  ClimateZone,
+  GUILD_PRESETS,
+  GuildPreset,
+  GuildSpecies,
+  LAYER_META,
+  PresetCategory,
+} from './data/guild-species';
 import { GuildCanvasComponent } from './components/guild-canvas/guild-canvas.component';
 import { GuildTurntable3dComponent } from './components/guild-turntable-3d/guild-turntable-3d.component';
 import { GuildAnalyticsComponent } from './components/guild-analytics/guild-analytics.component';
@@ -12,21 +20,21 @@ import { GuildAnalyticsComponent } from './components/guild-analytics/guild-anal
   imports: [CommonModule, GuildCanvasComponent, GuildTurntable3dComponent, GuildAnalyticsComponent],
   template: `
     <div class="min-h-screen flex flex-col">
-      <!-- Sleek Studio Header (compact on mobile, single-row on desktop) -->
+      <!-- Sleek Studio Header -->
       <header class="bg-white/92 backdrop-blur-md border-b border-[#dce4de] sticky top-0 z-30">
         <div class="max-w-[1600px] mx-auto px-3.5 sm:px-6 lg:px-8 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
           <!-- Brand + 3D/2D Mode Switcher -->
-          <div class="flex items-center gap-3">
+          <div class="flex items-center gap-2.5 sm:gap-3">
             <div>
               <p class="hidden sm:block font-mono text-[9px] uppercase tracking-[0.2em] text-[#1b6b43] font-semibold leading-none">
-                Permaculture Guild Planner
+                Permaculture Guild Studio
               </p>
               <h1 class="font-display text-lg sm:text-xl font-extrabold tracking-tight text-[#14261c] leading-tight">
                 GuildCraft
               </h1>
             </div>
 
-            <!-- 3D Turntable / 2D Blueprint Toggle -->
+            <!-- 3D Turntable / 2D Map Toggle -->
             <div class="inline-flex rounded-xl bg-[#eaf2ec] p-0.5 border border-[#c8dacd]">
               <button
                 type="button"
@@ -55,8 +63,19 @@ import { GuildAnalyticsComponent } from './components/guild-analytics/guild-anal
             </div>
           </div>
 
-          <!-- Right Controls: Climate, Presets, Export -->
+          <!-- Right Controls: Guild Library, Climate, Share -->
           <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+            <button
+              type="button"
+              (click)="showLibrary.set(true)"
+              class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-[#1b6b43] text-white hover:bg-[#155736] shadow-sm transition-colors flex items-center gap-1.5"
+            >
+              <span>Guild Library</span>
+              <span class="font-mono text-[10px] px-1.5 py-0.2 rounded-full bg-white/20">
+                {{ presets.length }}
+              </span>
+            </button>
+
             <select
               aria-label="Climate zone"
               [value]="planner.climate()"
@@ -68,50 +87,79 @@ import { GuildAnalyticsComponent } from './components/guild-analytics/guild-anal
               }
             </select>
 
-            <div class="inline-flex rounded-xl bg-[#f1f5f2] p-0.5 border border-[#dce4de]">
-              <button
-                type="button"
-                (click)="planner.loadPreset('apple_guild')"
-                class="px-2 sm:px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-medium text-[#1e3a2b] hover:bg-white transition-colors"
-              >
-                Apple
-              </button>
-              <button
-                type="button"
-                (click)="planner.loadPreset('woodland_edge')"
-                class="px-2 sm:px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-medium text-[#1e3a2b] hover:bg-white transition-colors"
-              >
-                Woodland
-              </button>
-              <button
-                type="button"
-                (click)="planner.loadPreset('blank')"
-                class="px-2 sm:px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-medium text-[#6b3434] hover:bg-white transition-colors"
-              >
-                Clear
-              </button>
-            </div>
+            <button
+              type="button"
+              (click)="copyShareLink()"
+              class="px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-semibold bg-[#f4f7f5] text-[#14261c] border border-[#d6e0d9] hover:bg-white transition-colors"
+              title="Copy a shareable link to this guild layout"
+            >
+              {{ shared() ? '✓ Link Copied' : 'Share Link' }}
+            </button>
 
             <button
               type="button"
-              (click)="copyPlan()"
-              class="hidden sm:inline-flex px-3 py-1.5 rounded-xl text-xs font-semibold bg-[#14261c] text-white hover:bg-[#1f3b2b] transition-colors"
+              (click)="planner.loadPreset('blank')"
+              class="hidden sm:inline-flex px-2.5 py-1.5 rounded-xl text-xs font-medium bg-[#fdf3f3] text-[#7f2b2b] border border-[#f0d0d0] hover:bg-[#fbe7e7] transition-colors"
             >
-              {{ copied() ? '✓ Copied' : 'Export JSON' }}
+              Clear
             </button>
           </div>
         </div>
       </header>
 
       <!-- Responsive Studio Workspace (Stage-First on Mobile, 3-Column on Desktop) -->
-      <main class="flex-1 max-w-[1600px] w-full mx-auto px-3 sm:px-6 lg:px-8 py-3.5 sm:py-6">
+      <main class="flex-1 max-w-[1600px] w-full mx-auto px-3 sm:px-6 lg:px-8 py-3.5 sm:py-5">
+        <!-- Quick Horizontal Guild Preset Ribbon -->
+        <div class="mb-3.5 flex items-center gap-2 overflow-x-auto pb-1">
+          <span class="font-mono text-[10px] uppercase tracking-wider text-[#56695d] font-semibold shrink-0">
+            Quick Spin:
+          </span>
+          @for (p of presets; track p.id) {
+            @let active = planner.activePresetId() === p.id;
+            <button
+              type="button"
+              (click)="planner.loadPreset(p.id)"
+              class="shrink-0 px-2.5 py-1 rounded-full text-xs font-medium border transition-all"
+              [class]="
+                active
+                  ? 'bg-[#14261c] text-white border-[#14261c] shadow-sm'
+                  : 'bg-white text-[#233d2e] border-[#dce4de] hover:border-[#9ebca8]'
+              "
+            >
+              {{ p.name }}
+            </button>
+          }
+        </div>
+
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 items-start">
-          <!-- Center Stage (renders FIRST on mobile so 3D Turntable is immediately visible!) -->
+          <!-- Center Stage (renders FIRST on mobile!) -->
           <section class="order-1 lg:order-2 lg:col-span-6 space-y-3">
             @if (viewMode() === '3d') {
               <app-guild-turntable-3d (zoomPlate)="lightboxSpecies.set($event)" />
             } @else {
               <app-guild-canvas />
+            }
+
+            <!-- Ecological Story Card for Active Preset -->
+            @if (planner.activePreset(); as pr) {
+              <div class="studio-panel px-4 py-3 bg-[#f9fbf8] border-l-4 border-l-[#1b6b43] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div class="space-y-0.5">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class="font-display font-bold text-sm text-[#14261c]">{{ pr.name }}</span>
+                    <span class="font-mono text-[10px] px-2 py-0.5 rounded-full bg-[#e8f4ec] text-[#145334]">
+                      {{ pr.site }}
+                    </span>
+                  </div>
+                  <p class="text-xs text-[#4b5f53] leading-relaxed">{{ pr.story }}</p>
+                </div>
+                <button
+                  type="button"
+                  (click)="showLibrary.set(true)"
+                  class="shrink-0 self-start sm:self-center px-2.5 py-1 rounded-lg bg-white border border-[#d6e0d9] text-[11px] font-semibold text-[#1b6b43] hover:bg-[#eef5f0]"
+                >
+                  Browse All →
+                </button>
+              </div>
             }
 
             <!-- Mobile-Only Horizontal Swipeable Plant Tray right below the Stage -->
@@ -227,7 +275,7 @@ import { GuildAnalyticsComponent } from './components/guild-analytics/guild-anal
             <div class="flex items-start justify-between gap-2">
               <div>
                 <p class="font-mono text-[10px] uppercase tracking-wider text-[#1b6b43] font-semibold">
-                  Tools &amp; Plant Palette
+                  Tools &amp; Plant Palette ({{ filteredSpecies().length }})
                 </p>
                 <p class="text-xs text-[#56695d] mt-0.5">
                   Pick a plant to place once (hold Shift for multiples), then drag or orbit freely.
@@ -356,13 +404,169 @@ import { GuildAnalyticsComponent } from './components/guild-analytics/guild-anal
       <footer class="border-t border-[#dce4de] bg-white/70 py-4 mt-4">
         <div class="max-w-[1600px] mx-auto px-4 sm:px-8 flex flex-wrap items-center justify-between gap-2 text-xs text-[#56695d]">
           <span>
-            GuildCraft · Auto-saved locally. Vintage botanical plates: Public Domain via Wikimedia Commons.
+            GuildCraft · Auto-saved locally. Vintage botanical plates: Public Domain via Wikimedia Commons &amp; original watercolors.
           </span>
           <a href="https://spekachu.github.io/" class="font-mono text-[#1b6b43] hover:underline">
             Built by Spencer Johnson →
           </a>
         </div>
       </footer>
+
+      <!-- Curated Guild Library & Custom Saves Modal -->
+      @if (showLibrary()) {
+        <div
+          class="fixed inset-0 z-[95] bg-[#14261c]/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6"
+          (click)="showLibrary.set(false)"
+        >
+          <div
+            class="studio-panel max-w-4xl w-full max-h-[90vh] flex flex-col overflow-hidden"
+            (click)="$event.stopPropagation()"
+          >
+            <!-- Modal Header -->
+            <div class="px-5 py-4 border-b border-[#dce4de] bg-[#f8faf8] flex items-center justify-between gap-3">
+              <div>
+                <p class="font-mono text-[10px] uppercase tracking-wider text-[#1b6b43] font-semibold">
+                  Curated Permaculture Guilds
+                </p>
+                <h2 class="font-display text-lg sm:text-xl font-extrabold text-[#14261c]">
+                  Guild Library &amp; Saved Designs
+                </h2>
+              </div>
+              <button
+                type="button"
+                (click)="showLibrary.set(false)"
+                class="px-3 py-1.5 rounded-xl bg-[#eaf0ec] hover:bg-[#dce6df] text-xs font-semibold text-[#14261c]"
+              >
+                Close
+              </button>
+            </div>
+
+            <!-- Category Filters + Save Current Bar -->
+            <div class="px-5 py-3 border-b border-[#e6ede8] bg-white flex flex-wrap items-center justify-between gap-2">
+              <div class="flex flex-wrap items-center gap-1.5">
+                @for (cat of presetCategories; track cat) {
+                  <button
+                    type="button"
+                    (click)="selectedCategory.set(cat)"
+                    class="px-2.5 py-1 rounded-full text-xs font-semibold transition-colors"
+                    [class]="
+                      selectedCategory() === cat
+                        ? 'bg-[#1b6b43] text-white'
+                        : 'bg-[#f1f5f2] text-[#284533] hover:bg-[#e4ede7]'
+                    "
+                  >
+                    {{ cat }}
+                  </button>
+                }
+              </div>
+
+              <div class="flex items-center gap-1.5">
+                <input
+                  #saveNameInput
+                  type="text"
+                  placeholder="Name current guild..."
+                  class="px-2.5 py-1 rounded-lg border border-[#cfdcd3] text-xs bg-[#f9fbf9] focus:outline-none focus:border-[#1b6b43] w-40 sm:w-48"
+                  (keydown.enter)="saveGuildFromInput(saveNameInput)"
+                />
+                <button
+                  type="button"
+                  (click)="saveGuildFromInput(saveNameInput)"
+                  class="px-3 py-1 rounded-lg bg-[#14261c] text-white text-xs font-semibold hover:bg-[#1f3b2b]"
+                >
+                  Save Current
+                </button>
+              </div>
+            </div>
+
+            <!-- Scrollable Guild Cards -->
+            <div class="p-5 overflow-y-auto space-y-5">
+              @if (planner.savedGuilds().length > 0) {
+                <div class="space-y-2">
+                  <h3 class="font-mono text-[10px] uppercase tracking-wider text-[#56695d] font-semibold">
+                    My Saved Guilds ({{ planner.savedGuilds().length }})
+                  </h3>
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    @for (sg of planner.savedGuilds(); track sg.id) {
+                      <div class="rounded-xl border border-[#d6e2d9] bg-[#f8fbf9] p-3 flex items-center justify-between gap-2">
+                        <div class="min-w-0">
+                          <p class="font-display font-bold text-sm text-[#14261c] truncate">{{ sg.name }}</p>
+                          <p class="font-mono text-[10px] text-[#56695d]">
+                            {{ sg.plants.length }} plants · {{ climateMeta[sg.climate].label }}
+                          </p>
+                        </div>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            (click)="loadSaved(sg.id)"
+                            class="px-2.5 py-1 rounded-lg bg-[#1b6b43] text-white text-xs font-semibold"
+                          >
+                            Load
+                          </button>
+                          <button
+                            type="button"
+                            (click)="planner.deleteSavedGuild(sg.id)"
+                            class="px-2 py-1 rounded-lg bg-[#fceaea] text-[#9b2626] text-xs font-semibold"
+                          >
+                            ✕
+                          </button>
+                        </div>
+                      </div>
+                    }
+                  </div>
+                </div>
+              }
+
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                @for (preset of filteredPresets(); track preset.id) {
+                  @let active = planner.activePresetId() === preset.id;
+                  <button
+                    type="button"
+                    (click)="selectPreset(preset)"
+                    class="text-left rounded-2xl border p-4 transition-all flex flex-col justify-between gap-3 hover:shadow-md"
+                    [class]="
+                      active
+                        ? 'bg-[#ecf7f0] border-[#1b6b43] ring-1 ring-[#1b6b43]'
+                        : 'bg-white border-[#dce4de] hover:border-[#9ebca8]'
+                    "
+                  >
+                    <div class="space-y-1.5">
+                      <div class="flex items-center justify-between gap-2">
+                        <span class="font-mono text-[10px] uppercase tracking-wider px-2 py-0.5 rounded-full bg-[#eef4f0] text-[#1b6b43] font-semibold">
+                          {{ preset.category }}
+                        </span>
+                        <span class="font-mono text-[10px] text-[#56695d]">
+                          {{ preset.plants.length }} plants
+                        </span>
+                      </div>
+                      <h3 class="font-display font-bold text-base text-[#14261c]">
+                        {{ preset.name }}
+                      </h3>
+                      <p class="font-mono text-[10px] text-[#4c6155]">{{ preset.site }}</p>
+                      <p class="text-xs text-[#4b5f53] leading-relaxed">
+                        {{ preset.story }}
+                      </p>
+                    </div>
+
+                    <!-- Mini Watercolor Species Strip -->
+                    <div class="flex items-center gap-1 pt-2 border-t border-[#e8efe9] overflow-hidden">
+                      @for (spId of uniquePresetSpecies(preset); track spId) {
+                        <div class="w-8 h-8 rounded-lg bg-[#f5efe2] border border-[#e5dbc7] p-0.5 shrink-0">
+                          <img
+                            [src]="'assets/side/' + spId + '.png'"
+                            [alt]="spId"
+                            loading="lazy"
+                            class="w-full h-full object-contain"
+                          />
+                        </div>
+                      }
+                    </div>
+                  </button>
+                }
+              </div>
+            </div>
+          </div>
+        </div>
+      }
 
       <!-- Root-Level Botanical Plate Lightbox -->
       @if (lightboxSpecies(); as sp) {
@@ -405,10 +609,21 @@ export class AppComponent {
   readonly climateMeta = CLIMATE_META;
   readonly climateZones: ClimateZone[] = ['central-eu', 'maritime', 'mediterranean'];
   readonly layerMeta = LAYER_META;
+  readonly presets = GUILD_PRESETS;
+  readonly presetCategories: Array<'All' | PresetCategory> = [
+    'All',
+    'Orchard',
+    'Small Space',
+    'Shade & Edge',
+    'Soil & Wildlife',
+  ];
+
   readonly viewMode = signal<'2d' | '3d'>('3d');
   readonly showLayerLegend = signal(false);
+  readonly showLibrary = signal(false);
+  readonly selectedCategory = signal<'All' | PresetCategory>('All');
   readonly selectedLayerFilter = signal<number | null>(null);
-  readonly copied = signal(false);
+  readonly shared = signal(false);
   readonly lightboxSpecies = signal<GuildSpecies | null>(null);
 
   readonly filteredSpecies = computed(() => {
@@ -417,13 +632,40 @@ export class AppComponent {
     return layer === null ? all : all.filter((s) => s.layer === layer);
   });
 
+  readonly filteredPresets = computed(() => {
+    const cat = this.selectedCategory();
+    return cat === 'All' ? this.presets : this.presets.filter((p) => p.category === cat);
+  });
+
   toggleLayerFilter(layer: number): void {
     this.selectedLayerFilter.set(this.selectedLayerFilter() === layer ? null : layer);
+  }
+
+  selectPreset(preset: GuildPreset): void {
+    this.planner.loadPreset(preset.id);
+    this.showLibrary.set(false);
+  }
+
+  loadSaved(id: string): void {
+    this.planner.loadSavedGuild(id);
+    this.showLibrary.set(false);
+  }
+
+  saveGuildFromInput(input: HTMLInputElement): void {
+    const name = input.value.trim();
+    if (!name) return;
+    this.planner.saveCurrentGuild(name);
+    input.value = '';
+  }
+
+  uniquePresetSpecies(preset: GuildPreset): string[] {
+    return Array.from(new Set(preset.plants.map((p) => p.speciesId)));
   }
 
   @HostListener('window:keydown.escape')
   onEscape(): void {
     this.lightboxSpecies.set(null);
+    this.showLibrary.set(false);
     this.planner.activeBrushSpeciesId.set(null);
   }
 
@@ -432,10 +674,10 @@ export class AppComponent {
     this.planner.climate.set(val);
   }
 
-  copyPlan(): void {
-    const json = this.planner.exportPlanJson();
-    navigator.clipboard?.writeText(json).catch(() => {});
-    this.copied.set(true);
-    setTimeout(() => this.copied.set(false), 2200);
+  copyShareLink(): void {
+    const url = this.planner.getShareUrl();
+    navigator.clipboard?.writeText(url).catch(() => {});
+    this.shared.set(true);
+    setTimeout(() => this.shared.set(false), 2200);
   }
 }

@@ -2,6 +2,7 @@ import { Injectable, computed, signal } from '@angular/core';
 import {
   ClimateZone,
   EcoFunction,
+  GUILD_PRESETS,
   GUILD_SPECIES,
   PRESET_LAYOUTS,
   PlacedPlant,
@@ -10,6 +11,15 @@ import {
 } from '../data/guild-species';
 
 const STORAGE_KEY = 'guildcraft_layout_v1';
+const SAVED_GUILDS_KEY = 'guildcraft_saved_guilds_v1';
+
+export interface SavedGuild {
+  id: string;
+  name: string;
+  climate: ClimateZone;
+  createdAt: number;
+  plants: Array<{ speciesId: string; x: number; y: number }>;
+}
 
 @Injectable({ providedIn: 'root' })
 export class GuildPlannerService {
@@ -21,9 +31,17 @@ export class GuildPlannerService {
   readonly selectedPlantUid = signal<string | null>(null);
   readonly showSynergies = signal<boolean>(true);
   readonly showShade = signal<boolean>(true);
+  readonly activePresetId = signal<string | null>('apple_guild');
+  readonly activeMonth = signal<number | null>(null); // null = All Year, 1..12 = month
 
   readonly plants = signal<PlacedPlant[]>(this.loadInitialPlants());
+  readonly savedGuilds = signal<SavedGuild[]>(this.loadSavedGuilds());
   private uidCounter = 100;
+
+  readonly activePreset = computed(() => {
+    const id = this.activePresetId();
+    return id ? GUILD_PRESETS.find((p) => p.id === id) ?? null : null;
+  });
 
   readonly availableSpecies = computed(() => {
     const z = this.climate();
@@ -429,14 +447,22 @@ export class GuildPlannerService {
     this.persist();
   }
 
-  loadPreset(key: 'apple_guild' | 'woodland_edge' | 'blank'): void {
+  loadPreset(key: string): void {
     if (key === 'blank') {
       this.plants.set([]);
       this.selectedPlantUid.set(null);
+      this.activePresetId.set(null);
       this.persist();
       return;
     }
-    const items = PRESET_LAYOUTS[key] ?? [];
+    const preset = GUILD_PRESETS.find((p) => p.id === key);
+    const items = preset?.plants ?? PRESET_LAYOUTS[key] ?? [];
+    if (preset) {
+      this.climate.set(preset.climate);
+      this.activePresetId.set(preset.id);
+    } else {
+      this.activePresetId.set(null);
+    }
     this.plants.set(
       items.map((item) => ({
         uid: this.nextUid(),
@@ -447,6 +473,60 @@ export class GuildPlannerService {
     );
     this.selectedPlantUid.set(null);
     this.persist();
+  }
+
+  saveCurrentGuild(name: string): void {
+    const clean = name.trim();
+    if (!clean) return;
+    const entry: SavedGuild = {
+      id: `sg_${Date.now()}`,
+      name: clean,
+      climate: this.climate(),
+      createdAt: Date.now(),
+      plants: this.plants().map((p) => ({ speciesId: p.speciesId, x: p.x, y: p.y })),
+    };
+    this.savedGuilds.update((list) => [entry, ...list].slice(0, 20));
+    try {
+      localStorage.setItem(SAVED_GUILDS_KEY, JSON.stringify(this.savedGuilds()));
+    } catch {
+      // ignore
+    }
+  }
+
+  loadSavedGuild(id: string): void {
+    const found = this.savedGuilds().find((g) => g.id === id);
+    if (!found) return;
+    this.climate.set(found.climate);
+    this.activePresetId.set(null);
+    this.plants.set(
+      found.plants.map((item) => ({
+        uid: this.nextUid(),
+        speciesId: item.speciesId,
+        x: item.x,
+        y: item.y,
+      }))
+    );
+    this.selectedPlantUid.set(null);
+    this.persist();
+  }
+
+  deleteSavedGuild(id: string): void {
+    this.savedGuilds.update((list) => list.filter((g) => g.id !== id));
+    try {
+      localStorage.setItem(SAVED_GUILDS_KEY, JSON.stringify(this.savedGuilds()));
+    } catch {
+      // ignore
+    }
+  }
+
+  getShareUrl(): string {
+    const payload = {
+      c: this.climate(),
+      p: this.plants().map((pl) => [pl.speciesId, pl.x, pl.y]),
+    };
+    const encoded = btoa(unescape(encodeURIComponent(JSON.stringify(payload))));
+    const base = window.location.href.split('#')[0];
+    return `${base}#guild=${encoded}`;
   }
 
   exportPlanJson(): string {
@@ -475,7 +555,48 @@ export class GuildPlannerService {
     }
   }
 
+  private loadSavedGuilds(): SavedGuild[] {
+    try {
+      const raw = localStorage.getItem(SAVED_GUILDS_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as SavedGuild[];
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch {
+      // ignore
+    }
+    return [];
+  }
+
   private loadInitialPlants(): PlacedPlant[] {
+    // 1. Check for shareable URL hash (#guild=...)
+    try {
+      const hash = window.location.hash;
+      if (hash.startsWith('#guild=')) {
+        const encoded = hash.slice('#guild='.length);
+        const json = decodeURIComponent(escape(atob(encoded)));
+        const parsed = JSON.parse(json) as {
+          c?: ClimateZone;
+          p?: Array<[string, number, number]>;
+        };
+        if (parsed.c) this.climate.set(parsed.c);
+        if (Array.isArray(parsed.p) && parsed.p.length > 0) {
+          this.activePresetId.set(null);
+          return parsed.p
+            .filter((item) => SPECIES_BY_ID[item[0]])
+            .map((item, idx) => ({
+              uid: `g_share_${idx}`,
+              speciesId: item[0],
+              x: Number(item[1]),
+              y: Number(item[2]),
+            }));
+        }
+      }
+    } catch {
+      // ignore malformed share hash
+    }
+
+    // 2. Fallback to localStorage
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) {
@@ -496,6 +617,8 @@ export class GuildPlannerService {
     } catch {
       // ignore
     }
+
+    // 3. Default Heritage Apple Guild
     return PRESET_LAYOUTS['apple_guild'].map((item, idx) => ({
       uid: `g_init_${idx}`,
       speciesId: item.speciesId,

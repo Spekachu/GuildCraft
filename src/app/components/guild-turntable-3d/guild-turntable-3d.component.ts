@@ -2,6 +2,7 @@ import {
   AfterViewInit,
   Component,
   ElementRef,
+  HostListener,
   OnDestroy,
   ViewChild,
   computed,
@@ -25,21 +26,41 @@ interface BillboardEntry {
   worldZ: number;
 }
 
+const SEASON_MONTHS: Array<{ m: number | null; label: string }> = [
+  { m: null, label: 'All' },
+  { m: 3, label: 'Mar' },
+  { m: 4, label: 'Apr' },
+  { m: 5, label: 'May' },
+  { m: 6, label: 'Jun' },
+  { m: 7, label: 'Jul' },
+  { m: 8, label: 'Aug' },
+  { m: 9, label: 'Sep' },
+  { m: 10, label: 'Oct' },
+];
+
 @Component({
   selector: 'app-guild-turntable-3d',
   standalone: true,
   imports: [CommonModule],
   template: `
-    <div class="studio-panel overflow-hidden flex flex-col">
+    <div
+      [class]="
+        isFullscreen()
+          ? 'fixed inset-0 z-[80] h-[100dvh] w-screen bg-[#f3efe4] flex flex-col overflow-hidden'
+          : 'studio-panel overflow-hidden flex flex-col'
+      "
+    >
       <!-- 3D Turntable Toolbar -->
-      <div class="px-3 sm:px-4 py-2.5 border-b border-[#e5ebe6] bg-[#f8faf8] flex flex-wrap items-center justify-between gap-2 text-xs">
-        <div class="flex items-center gap-2">
-          <span class="font-mono text-[11px] font-semibold text-[#1b6b43]">
+      <div class="px-3 sm:px-4 py-2 border-b border-[#e5ebe6] bg-[#f8faf8] flex flex-wrap items-center justify-between gap-1.5 text-xs shrink-0">
+        <div class="flex items-center gap-2 min-w-0">
+          <span class="font-mono text-[11px] font-semibold text-[#1b6b43] shrink-0">
             3D Turntable
           </span>
-          <span class="text-[#56695d] hidden md:inline">
-            Drag to orbit · Tap plant to select · Drag selected to move
-          </span>
+          @if (planner.activePreset(); as pr) {
+            <span class="hidden sm:inline-block truncate text-[11px] font-medium text-[#2c4637] bg-[#eaf4ee] px-2 py-0.5 rounded-full border border-[#cde2d4]">
+              {{ pr.name }}
+            </span>
+          }
         </div>
 
         <div class="flex flex-wrap items-center gap-1">
@@ -53,7 +74,7 @@ interface BillboardEntry {
                 : 'bg-white text-[#56695d] border-[#dce4de]'
             "
           >
-            {{ autoRotate() ? '⟳ Spin' : '⟳ Spin' }}
+            ⟳ Spin
           </button>
           <button
             type="button"
@@ -93,12 +114,25 @@ interface BillboardEntry {
           >
             Links
           </button>
+          <button
+            type="button"
+            (click)="toggleFullscreen()"
+            class="px-2.5 py-1 rounded-lg font-semibold border transition-colors text-[11px]"
+            [class]="
+              isFullscreen()
+                ? 'bg-[#14261c] text-white border-[#14261c]'
+                : 'bg-[#eaf4ee] text-[#145334] border-[#b7d9c4] hover:bg-[#dcf0e4]'
+            "
+            [title]="isFullscreen() ? 'Exit fullscreen' : 'Expand fullscreen (great on mobile)'"
+          >
+            {{ isFullscreen() ? '✕ Exit' : '⛶ Full' }}
+          </button>
         </div>
       </div>
 
       <!-- Live Mode & Placement Feedback Strip -->
       <div
-        class="px-3 sm:px-4 py-2 border-b text-xs font-medium flex flex-wrap items-center justify-between gap-2 transition-colors"
+        class="px-3 sm:px-4 py-1.5 border-b text-xs font-medium flex flex-wrap items-center justify-between gap-2 transition-colors shrink-0"
         [class]="
           activeFeedback()?.status === 'great'
             ? 'bg-[#e6f6ec] border-[#b7e2c7] text-[#14532d]'
@@ -125,14 +159,16 @@ interface BillboardEntry {
             } @else if (draggingUid()) {
               Moving
             } @else {
-              Orbit / Inspect
+              Orbit / Move
             }
           </span>
           <span class="truncate">
             @if (activeFeedback(); as fb) {
               {{ fb.headline }}
             } @else if (planner.activeBrushSpeciesId()) {
-              Tap or click the soil disc to plant (auto-returns to Orbit after).
+              Tap the soil disc to plant (auto-returns to Orbit after).
+            } @else if (planner.activeMonth()) {
+              Highlighting {{ harvestCountInMonth() }} plant(s) ready to harvest in {{ monthName(planner.activeMonth()!) }}.
             } @else {
               Drag to orbit 360°, tap a plant to inspect, or drag the selected plant to move it.
             }
@@ -151,7 +187,10 @@ interface BillboardEntry {
       </div>
 
       <!-- 3D WebGL Viewport -->
-      <div class="relative w-full h-[52vh] min-h-[360px] max-h-[580px] lg:h-[580px] bg-[#f3efe4] select-none">
+      <div
+        class="relative w-full bg-[#f3efe4] select-none"
+        [class]="isFullscreen() ? 'flex-1 min-h-0' : 'h-[52vh] min-h-[360px] max-h-[560px] lg:h-[540px]'"
+      >
         <div
           #viewport
           class="w-full h-full touch-none"
@@ -165,7 +204,7 @@ interface BillboardEntry {
           (pointerleave)="onPointerLeave()"
         ></div>
 
-        <!-- Compact Score & Plant Count Pill (top-right, especially helpful on mobile) -->
+        <!-- Score Badge -->
         <div class="pointer-events-none absolute top-2.5 right-2.5 flex items-center gap-1.5 text-[11px]">
           <span class="px-2.5 py-1 rounded-full bg-white/90 backdrop-blur-sm border border-[#dce4de] text-[#1b6b43] font-mono font-bold shadow-sm">
             Score {{ planner.guildScore() }}/100
@@ -211,26 +250,73 @@ interface BillboardEntry {
             </button>
           </div>
         } @else {
-          <!-- Subtle Compass Hint when nothing selected -->
           <div class="pointer-events-none absolute bottom-2.5 left-2.5 flex flex-wrap items-center gap-1.5 text-[10px] sm:text-[11px]">
             <span class="px-2.5 py-1 rounded-full bg-white/85 backdrop-blur-sm border border-[#dce4de] text-[#294234] font-mono">
               N ↑ Shade · S ↓ Sun
             </span>
-            <span class="hidden sm:inline-block px-2.5 py-1 rounded-full bg-white/85 backdrop-blur-sm border border-[#dce4de] text-[#1b6b43] font-medium">
-              Green ring = ideal drip line
-            </span>
           </div>
         }
       </div>
+
+      <!-- Season Harvest Scrubber Bar -->
+      <div class="px-3 py-2 border-t border-[#e5ebe6] bg-[#f8faf8] flex items-center gap-2 overflow-x-auto shrink-0">
+        <span class="font-mono text-[10px] uppercase tracking-wider text-[#56695d] font-semibold shrink-0">
+          Harvest Season:
+        </span>
+        <div class="flex items-center gap-1">
+          @for (item of seasonMonths; track item.label) {
+            @let active = planner.activeMonth() === item.m;
+            <button
+              type="button"
+              (click)="planner.activeMonth.set(item.m)"
+              class="px-2 py-0.5 rounded-full text-[11px] font-medium transition-colors shrink-0"
+              [class]="
+                active
+                  ? 'bg-[#c98b1c] text-white font-semibold shadow-sm'
+                  : 'bg-white text-[#4c5f53] border border-[#dce4de] hover:bg-[#eef4f0]'
+              "
+            >
+              {{ item.label }}
+            </button>
+          }
+        </div>
+      </div>
+
+      <!-- Compact Plant Picker Strip when in Fullscreen Mode -->
+      @if (isFullscreen()) {
+        <div class="px-3 py-2 border-t border-[#dce4de] bg-white/95 flex items-center gap-2 overflow-x-auto shrink-0">
+          <span class="font-mono text-[10px] uppercase tracking-wider text-[#1b6b43] font-semibold shrink-0">
+            Add:
+          </span>
+          @for (spec of planner.availableSpecies(); track spec.id) {
+            @let active = planner.activeBrushSpeciesId() === spec.id;
+            <button
+              type="button"
+              (click)="planner.activeBrushSpeciesId.set(active ? null : spec.id)"
+              class="shrink-0 flex items-center gap-1.5 px-2 py-1 rounded-xl border text-[11px] font-semibold transition-all"
+              [class]="
+                active
+                  ? 'bg-[#1b6b43] text-white border-[#1b6b43]'
+                  : 'bg-[#f8faf8] text-[#14261c] border-[#dce4de]'
+              "
+            >
+              <img [src]="'assets/side/' + spec.id + '.png'" [alt]="spec.name" class="w-5 h-5 object-contain" />
+              <span>{{ spec.name }}</span>
+            </button>
+          }
+        </div>
+      }
     </div>
   `,
 })
 export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
   readonly planner = inject(GuildPlannerService);
   readonly speciesMap = SPECIES_BY_ID;
+  readonly seasonMonths = SEASON_MONTHS;
   readonly zoomPlate = output<GuildSpecies>();
 
   readonly autoRotate = signal(false);
+  readonly isFullscreen = signal(false);
   readonly draggingUid = signal<string | null>(null);
   private readonly hoverYardPos = signal<{ x: number; y: number } | null>(null);
 
@@ -241,8 +327,14 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
     return spec ? { plant, spec } : null;
   });
 
+  readonly harvestCountInMonth = computed(() => {
+    const m = this.planner.activeMonth();
+    if (!m) return 0;
+    return this.planner.plants().filter((p) => SPECIES_BY_ID[p.speciesId]?.harvestMonths.includes(m))
+      .length;
+  });
+
   readonly activeFeedback = computed(() => {
-    // 1. Live feedback while dragging a selected plant in 3D
     const dragId = this.draggingUid();
     if (dragId) {
       const p = this.planner.plants().find((item) => item.uid === dragId);
@@ -250,7 +342,6 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
         return this.planner.evaluatePlacement(p.speciesId, p.x, p.y, p.uid);
       }
     }
-    // 2. Live feedback while hovering in Placing mode
     const brushId = this.planner.activeBrushSpeciesId();
     const pos = this.hoverYardPos();
     if (brushId && pos) {
@@ -281,7 +372,6 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
   private pointerDownPos = { x: 0, y: 0 };
   private initialized = false;
 
-  // Map yard (0..10, 0..8) -> world centered at (0, 0)
   private readonly halfW = 5;
   private readonly halfH = 4;
 
@@ -292,9 +382,10 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
       const showShade = this.planner.showShade();
       const selectedUid = this.planner.selectedPlantUid();
       const links = this.planner.spatialLinks();
+      const activeMonth = this.planner.activeMonth();
 
       if (this.initialized) {
-        this.rebuildSceneContents(plants, links, showSynergies, showShade, selectedUid);
+        this.rebuildSceneContents(plants, links, showSynergies, showShade, selectedUid, activeMonth);
       }
     });
 
@@ -315,6 +406,34 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
     });
   }
 
+  @HostListener('window:keydown.escape')
+  onEscapeKey(): void {
+    if (this.isFullscreen()) {
+      this.exitFullscreen();
+    }
+  }
+
+  toggleFullscreen(): void {
+    if (this.isFullscreen()) {
+      this.exitFullscreen();
+    } else {
+      this.isFullscreen.set(true);
+      // Opportunistically request native browser fullscreen on Android/Desktop (gracefully ignored on iOS Safari)
+      document.documentElement.requestFullscreen?.().catch(() => {});
+    }
+  }
+
+  private exitFullscreen(): void {
+    this.isFullscreen.set(false);
+    if (document.fullscreenElement) {
+      document.exitFullscreen?.().catch(() => {});
+    }
+  }
+
+  monthName(m: number): string {
+    return SEASON_MONTHS.find((x) => x.m === m)?.label ?? `Month ${m}`;
+  }
+
   ngAfterViewInit(): void {
     this.initThree();
     this.buildTurntablePedestal();
@@ -327,7 +446,8 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
       this.planner.spatialLinks(),
       this.planner.showSynergies(),
       this.planner.showShade(),
-      this.planner.selectedPlantUid()
+      this.planner.selectedPlantUid(),
+      this.planner.activeMonth()
     );
 
     this.animate();
@@ -360,7 +480,6 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
   onPointerDown(event: PointerEvent): void {
     this.pointerDownPos = { x: event.clientX, y: event.clientY };
 
-    // If not in placing mode and user grabs the currently selected plant, start dragging it directly!
     if (!this.planner.activeBrushSpeciesId() && this.planner.selectedPlantUid()) {
       const hitUid = this.raycastPlantCard(event);
       if (hitUid && hitUid === this.planner.selectedPlantUid()) {
@@ -375,7 +494,6 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
   onPointerMove(event: PointerEvent): void {
     if (!this.initialized) return;
 
-    // Active 3D plant drag
     const dragId = this.draggingUid();
     if (dragId) {
       const hit = this.raycastGround(event);
@@ -385,7 +503,6 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
       return;
     }
 
-    // Placing mode hover preview
     if (!this.planner.activeBrushSpeciesId()) {
       if (this.hoverYardPos() !== null) this.hoverYardPos.set(null);
       return;
@@ -401,14 +518,12 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
   onPointerUp(event: PointerEvent): void {
     if (!this.initialized) return;
 
-    // Finish 3D plant drag
     if (this.draggingUid()) {
       this.draggingUid.set(null);
       this.controls.enabled = true;
       return;
     }
 
-    // Ignore drag-to-orbit gestures
     const moved = Math.hypot(
       event.clientX - this.pointerDownPos.x,
       event.clientY - this.pointerDownPos.y
@@ -419,14 +534,12 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
     if (brushId) {
       const hit = this.raycastGround(event);
       if (hit) {
-        // Hold Shift to stamp multiples; default exits placing mode right away
         this.planner.placePlant(brushId, hit.x, hit.y, event.shiftKey);
         this.hoverYardPos.set(null);
       }
       return;
     }
 
-    // Select / Inspect mode: tap a watercolor plant cutout
     const hitUid = this.raycastPlantCard(event);
     this.planner.selectedPlantUid.set(hitUid);
   }
@@ -434,7 +547,7 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
   private initThree(): void {
     const container = this.viewportRef.nativeElement;
     const width = container.clientWidth || 720;
-    const height = container.clientHeight || 560;
+    const height = container.clientHeight || 540;
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0xf3efe4);
@@ -615,7 +728,8 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
     links: ReturnType<GuildPlannerService['spatialLinks']>,
     showSynergies: boolean,
     showShade: boolean,
-    selectedUid: string | null
+    selectedUid: string | null,
+    activeMonth: number | null
   ): void {
     this.clearGroup(this.dynamicGroup);
     this.billboards = [];
@@ -699,6 +813,8 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
       const wx = p.x - this.halfW;
       const wz = p.y - this.halfH;
       const isSelected = p.uid === selectedUid;
+      const isInHarvest = activeMonth !== null && spec.harvestMonths.includes(activeMonth);
+      const isSeasonDimmed = activeMonth !== null && !isInHarvest;
       const height = this.getBillboardHeight(spec);
 
       const group = new THREE.Group();
@@ -709,13 +825,30 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
         new THREE.MeshBasicMaterial({
           color: 0x263826,
           transparent: true,
-          opacity: 0.18,
+          opacity: isSeasonDimmed ? 0.08 : 0.18,
           depthWrite: false,
         })
       );
       contactShadow.rotation.x = -Math.PI / 2;
       contactShadow.position.y = 0.009;
       group.add(contactShadow);
+
+      // Golden harvest ring when scrubbing through months
+      if (isInHarvest) {
+        const harvestRing = new THREE.Mesh(
+          new THREE.RingGeometry(Math.max(0.32, height * 0.25), Math.max(0.48, height * 0.34), 36),
+          new THREE.MeshBasicMaterial({
+            color: 0xd99b26,
+            transparent: true,
+            opacity: 0.85,
+            side: THREE.DoubleSide,
+            depthWrite: false,
+          })
+        );
+        harvestRing.rotation.x = -Math.PI / 2;
+        harvestRing.position.y = 0.02;
+        group.add(harvestRing);
+      }
 
       if (isSelected) {
         const selRing = new THREE.Mesh(
@@ -729,7 +862,7 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
           })
         );
         selRing.rotation.x = -Math.PI / 2;
-        selRing.position.y = 0.022;
+        selRing.position.y = 0.024;
         group.add(selRing);
       }
 
@@ -737,7 +870,8 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
       const cardMat = new THREE.MeshBasicMaterial({
         map: tex,
         transparent: true,
-        alphaTest: 0.18,
+        opacity: isSeasonDimmed ? 0.36 : 1.0,
+        alphaTest: isSeasonDimmed ? 0.05 : 0.18,
         side: THREE.DoubleSide,
       });
       const cardGeo = new THREE.PlaneGeometry(height, height);
@@ -746,7 +880,8 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
       card.userData['uid'] = p.uid;
       group.add(card);
 
-      const label = this.createLabelSprite(spec.name, isSelected);
+      const labelText = isInHarvest ? `✦ ${spec.name}` : spec.name;
+      const label = this.createLabelSprite(labelText, isSelected, isInHarvest, isSeasonDimmed);
       label.position.y = height + 0.26;
       group.add(label);
 
@@ -883,7 +1018,12 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
     return tex;
   }
 
-  private createLabelSprite(text: string, selected: boolean): THREE.Sprite {
+  private createLabelSprite(
+    text: string,
+    selected: boolean,
+    inHarvest = false,
+    dimmed = false
+  ): THREE.Sprite {
     const canvas = document.createElement('canvas');
     const ctx = canvas.getContext('2d')!;
     const font = '600 28px system-ui, -apple-system, sans-serif';
@@ -896,8 +1036,12 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
     canvas.height = h;
 
     ctx.font = font;
-    ctx.fillStyle = selected ? '#14261c' : 'rgba(255, 255, 255, 0.92)';
-    ctx.strokeStyle = selected ? '#1b6b43' : '#c6d4ca';
+    ctx.fillStyle = selected
+      ? '#14261c'
+      : inHarvest
+      ? '#fff8e6'
+      : 'rgba(255, 255, 255, 0.92)';
+    ctx.strokeStyle = selected ? '#1b6b43' : inHarvest ? '#d99b26' : '#c6d4ca';
     ctx.lineWidth = 3;
 
     const r = 22;
@@ -915,7 +1059,7 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
     ctx.fill();
     ctx.stroke();
 
-    ctx.fillStyle = selected ? '#ffffff' : '#14261c';
+    ctx.fillStyle = selected ? '#ffffff' : inHarvest ? '#8a5808' : '#14261c';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(text, w / 2, h / 2 + 1);
@@ -925,6 +1069,7 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
     const mat = new THREE.SpriteMaterial({
       map: tex,
       transparent: true,
+      opacity: dimmed ? 0.35 : 1.0,
       depthTest: false,
     });
     const sprite = new THREE.Sprite(mat);
