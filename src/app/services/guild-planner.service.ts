@@ -17,7 +17,7 @@ export class GuildPlannerService {
   readonly yardHeight = 8; // meters (North=0, South=8)
 
   readonly climate = signal<ClimateZone>('central-eu');
-  readonly activeBrushSpeciesId = signal<string | null>('comfrey');
+  readonly activeBrushSpeciesId = signal<string | null>(null);
   readonly selectedPlantUid = signal<string | null>(null);
   readonly showSynergies = signal<boolean>(true);
   readonly showShade = signal<boolean>(true);

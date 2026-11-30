@@ -50,27 +50,55 @@ const SCALE = 80; // 80px per meter -> 10m x 8m = 800 x 640
         </div>
       </div>
 
-      <!-- Live Hover / Drag Status Strip (Always crystal clear) -->
+      <!-- Live Mode & Feedback Strip -->
       <div
-        class="px-4 py-2 border-b text-xs font-medium flex items-center justify-between gap-2 transition-colors"
+        class="px-4 py-2 border-b text-xs font-medium flex flex-wrap items-center justify-between gap-2 transition-colors"
         [class]="
           activeFeedback()?.status === 'great'
             ? 'bg-[#e6f6ec] border-[#b7e2c7] text-[#14532d]'
             : activeFeedback()?.status === 'warning'
             ? 'bg-[#fdecec] border-[#f3c2c2] text-[#8a2323]'
+            : planner.activeBrushSpeciesId()
+            ? 'bg-[#eef5ff] border-[#c4daf7] text-[#1d4273]'
             : 'bg-[#f4f7f4] border-[#e5ebe6] text-[#45594d]'
         "
       >
-        <span>
-          @if (activeFeedback(); as fb) {
-            {{ fb.headline }}
-          } @else {
-            Select a plant on the left and move over the yard to preview synergies &amp; shade.
+        <div class="flex items-center gap-2">
+          <span
+            class="font-mono text-[10px] uppercase tracking-wider px-2 py-0.5 rounded font-semibold"
+            [class]="
+              planner.activeBrushSpeciesId()
+                ? 'bg-[#1b6b43] text-white'
+                : 'bg-[#dfe7e1] text-[#263d30]'
+            "
+          >
+            {{ planner.activeBrushSpeciesId() ? 'Placing: ' + speciesMap[planner.activeBrushSpeciesId()!].name : 'Select / Move' }}
+          </span>
+          <span>
+            @if (activeFeedback(); as fb) {
+              {{ fb.headline }}
+            } @else if (planner.activeBrushSpeciesId()) {
+              Move over the yard to preview placement, then click to plant.
+            } @else {
+              Click any plant to inspect, drag to move, or pick a species on the left to plant.
+            }
+          </span>
+        </div>
+
+        <div class="flex items-center gap-2 shrink-0">
+          @if (planner.activeBrushSpeciesId()) {
+            <button
+              type="button"
+              (click)="planner.activeBrushSpeciesId.set(null)"
+              class="px-2 py-0.5 rounded-md bg-white/90 border border-[#c4d3c9] text-[#14261c] hover:bg-white font-semibold text-[11px]"
+            >
+              Done Placing (Esc)
+            </button>
           }
-        </span>
-        <span class="font-mono text-[10px] opacity-75 shrink-0">
-          1 square = 1m × 1m
-        </span>
+          <span class="font-mono text-[10px] opacity-75">
+            1 sq = 1m × 1m
+          </span>
+        </div>
       </div>
 
       <!-- Interactive 2D SVG Architectural Canvas -->
@@ -78,7 +106,9 @@ const SCALE = 80; // 80px per meter -> 10m x 8m = 800 x 640
         <svg
           #svgEl
           viewBox="0 0 800 640"
-          class="w-full h-auto block cursor-crosshair"
+          class="w-full h-auto block"
+          [class.cursor-crosshair]="!!planner.activeBrushSpeciesId()"
+          [class.cursor-default]="!planner.activeBrushSpeciesId()"
           (pointermove)="onPointerMove($event)"
           (pointerup)="onPointerUp()"
           (pointerleave)="onPointerLeave()"
@@ -151,6 +181,8 @@ const SCALE = 80; // 80px per meter -> 10m x 8m = 800 x 640
             @if (spec) {
               <g
                 class="cursor-grab active:cursor-grabbing"
+                (pointerenter)="hoveredPlantUid.set(p.uid)"
+                (pointerleave)="hoveredPlantUid.set(null)"
                 (pointerdown)="onPlantPointerDown($event, p)"
                 (click)="$event.stopPropagation(); planner.selectedPlantUid.set(p.uid)"
               >
@@ -301,6 +333,7 @@ export class GuildCanvasComponent {
   readonly scale = SCALE;
 
   private draggingUid = signal<string | null>(null);
+  readonly hoveredPlantUid = signal<string | null>(null);
   private hoverPos = signal<{ x: number; y: number } | null>(null);
   private didDrag = false;
 
@@ -342,7 +375,7 @@ export class GuildCanvasComponent {
   });
 
   readonly hoverPreview = computed(() => {
-    if (this.draggingUid()) return null;
+    if (this.draggingUid() || this.hoveredPlantUid()) return null;
     const pos = this.hoverPos();
     const brushId = this.planner.activeBrushSpeciesId();
     if (!pos || !brushId) return null;
@@ -361,6 +394,15 @@ export class GuildCanvasComponent {
     if (dragId) {
       const p = this.planner.plants().find((x) => x.uid === dragId);
       if (p) return this.planner.evaluatePlacement(p.speciesId, p.x, p.y, p.uid);
+    }
+    const hovId = this.hoveredPlantUid();
+    if (hovId) {
+      const p = this.planner.plants().find((x) => x.uid === hovId);
+      if (p) {
+        const ev = this.planner.evaluatePlacement(p.speciesId, p.x, p.y, p.uid);
+        const name = SPECIES_BY_ID[p.speciesId]?.name ?? p.speciesId;
+        return { ...ev, headline: `${name}: ${ev.headline}` };
+      }
     }
     return this.hoverPreview()?.eval ?? null;
   });

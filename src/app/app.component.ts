@@ -77,21 +77,37 @@ import { GuildAnalyticsComponent } from './components/guild-analytics/guild-anal
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           <!-- Left: Plant Species Palette with Vintage Botanical Plates -->
           <aside class="lg:col-span-3 studio-panel p-4 space-y-3">
-            <div>
-              <p class="font-mono text-[10px] uppercase tracking-wider text-[#1b6b43] font-semibold">
-                Plant Palette
-              </p>
-              <p class="text-xs text-[#56695d] mt-0.5">
-                Pick a species, then click the yard grid to place it.
-              </p>
+            <div class="flex items-center justify-between gap-2">
+              <div>
+                <p class="font-mono text-[10px] uppercase tracking-wider text-[#1b6b43] font-semibold">
+                  Tools &amp; Plant Palette
+                </p>
+                <p class="text-xs text-[#56695d] mt-0.5">
+                  Click a plant to start placing, or switch back to Select / Move.
+                </p>
+              </div>
             </div>
 
-            <div class="space-y-2 max-h-[640px] overflow-y-auto pr-1">
+            <button
+              type="button"
+              (click)="planner.activeBrushSpeciesId.set(null)"
+              class="w-full py-2 px-3 rounded-xl border text-xs font-semibold transition-all flex items-center justify-between"
+              [class]="
+                planner.activeBrushSpeciesId() === null
+                  ? 'bg-[#14261c] text-white border-[#14261c]'
+                  : 'bg-[#f4f7f5] text-[#14261c] border-[#dce4de] hover:bg-white'
+              "
+            >
+              <span>↖ Select / Move Plants</span>
+              <span class="font-mono text-[10px] opacity-80">Esc</span>
+            </button>
+
+            <div class="space-y-2 max-h-[590px] overflow-y-auto pr-1">
               @for (spec of planner.availableSpecies(); track spec.id) {
                 @let active = planner.activeBrushSpeciesId() === spec.id;
                 <button
                   type="button"
-                  (click)="planner.activeBrushSpeciesId.set(spec.id)"
+                  (click)="planner.activeBrushSpeciesId.set(active ? null : spec.id)"
                   class="w-full text-left p-2 rounded-xl border transition-all flex items-center gap-3"
                   [class]="
                     active
@@ -194,6 +210,7 @@ export class AppComponent {
   @HostListener('window:keydown.escape')
   onEscape(): void {
     this.lightboxSpecies.set(null);
+    this.planner.activeBrushSpeciesId.set(null);
   }
 
   onClimateChange(event: Event): void {
