@@ -172,7 +172,7 @@ const SCALE = 80; // 80px per meter -> 10m x 8m = 800 x 640
             }
           }
 
-          <!-- Layer 3: Placed Plants (Top-Down Watercolor Plan View) -->
+          <!-- Layer 3: Placed Plants (True Ecological Height Order: Root/Groundcover -> Shrub -> Canopy) -->
           @for (p of sortedPlants(); track p.uid) {
             @let spec = speciesMap[p.speciesId];
             @let isSelected = planner.selectedPlantUid() === p.uid;
@@ -211,61 +211,82 @@ const SCALE = 80; // 80px per meter -> 10m x 8m = 800 x 640
                   [attr.width]="rPx * 2.12"
                   [attr.height]="rPx * 2.12"
                   preserveAspectRatio="xMidYMid meet"
-                  [attr.opacity]="spec.layer <= 2 ? 0.88 : 0.96"
+                  [attr.opacity]="spec.layer <= 2 ? 0.84 : 0.96"
                   style="filter: drop-shadow(0 3px 4px rgba(20, 38, 28, 0.14));"
                 />
-
-                <!-- Warning Badge if placed in bad shade -->
-                @if (hasWarning) {
-                  <circle
-                    [attr.cx]="p.x * scale + rPx * 0.55"
-                    [attr.cy]="p.y * scale - rPx * 0.55"
-                    r="10"
-                    fill="#dc2626"
-                    stroke="#ffffff"
-                    stroke-width="2"
-                  />
-                  <text
-                    [attr.x]="p.x * scale + rPx * 0.55"
-                    [attr.y]="p.y * scale - rPx * 0.55 + 4"
-                    text-anchor="middle"
-                    fill="#ffffff"
-                    font-size="11"
-                    font-weight="700"
-                    pointer-events="none"
-                  >
-                    !
-                  </text>
-                }
-
-                <!-- Clean Translucent Label Pill -->
-                <g pointer-events="none" [attr.opacity]="isSelected || isHovered ? 1 : 0.85">
-                  <rect
-                    [attr.x]="p.x * scale - 46"
-                    [attr.y]="p.y * scale + rPx * 0.72"
-                    width="92"
-                    height="17"
-                    rx="8.5"
-                    fill="#ffffff"
-                    fill-opacity="0.86"
-                    [attr.stroke]="isSelected ? '#14261c' : '#d5dfd7'"
-                    stroke-width="1"
-                  />
-                  <text
-                    [attr.x]="p.x * scale"
-                    [attr.y]="p.y * scale + rPx * 0.72 + 12"
-                    text-anchor="middle"
-                    fill="#14261c"
-                    font-size="9.5"
-                    font-weight="600"
-                    font-family="Plus Jakarta Sans, sans-serif"
-                  >
-                    {{ spec.name }}
-                  </text>
-                </g>
               </g>
             }
           }
+
+          <!-- Layer 4: Dedicated Always-On-Top Plant Labels & Warning Badges (Interactive for tucked understory!) -->
+          <g>
+            @for (p of sortedPlants(); track p.uid) {
+              @let spec = speciesMap[p.speciesId];
+              @let isSelected = planner.selectedPlantUid() === p.uid;
+              @let isHovered = hoveredPlantUid() === p.uid;
+              @let hasWarning = warningUids().has(p.uid);
+              @let rPx = (spec ? spec.radiusMeters : 0.7) * scale;
+              @if (spec) {
+                <g
+                  [attr.pointer-events]="planner.activeBrushSpeciesId() ? 'none' : 'auto'"
+                  [class.cursor-grab]="!planner.activeBrushSpeciesId()"
+                  [class.active:cursor-grabbing]="!planner.activeBrushSpeciesId()"
+                  (pointerenter)="onPlantPointerEnter(p.uid)"
+                  (pointerleave)="onPlantPointerLeave(p.uid)"
+                  (pointerdown)="onPlantPointerDown($event, p)"
+                  (click)="onPlantClick($event, p.uid)"
+                >
+                  @if (hasWarning) {
+                    <circle
+                      [attr.cx]="p.x * scale + Math.min(rPx * 0.52, 46)"
+                      [attr.cy]="p.y * scale - Math.min(rPx * 0.52, 46)"
+                      r="10"
+                      fill="#dc2626"
+                      stroke="#ffffff"
+                      stroke-width="2"
+                    />
+                    <text
+                      [attr.x]="p.x * scale + Math.min(rPx * 0.52, 46)"
+                      [attr.y]="p.y * scale - Math.min(rPx * 0.52, 46) + 4"
+                      text-anchor="middle"
+                      fill="#ffffff"
+                      font-size="11"
+                      font-weight="700"
+                      pointer-events="none"
+                    >
+                      !
+                    </text>
+                  }
+
+                  <g [attr.opacity]="isSelected || isHovered ? 1 : 0.92">
+                    <rect
+                      [attr.x]="p.x * scale - 50"
+                      [attr.y]="p.y * scale + Math.min(rPx * 0.65, 58)"
+                      width="100"
+                      height="18"
+                      rx="9"
+                      [attr.fill]="isSelected ? '#14261c' : '#ffffff'"
+                      [attr.fill-opacity]="isSelected ? 0.95 : 0.92"
+                      [attr.stroke]="hasWarning ? '#dc2626' : isSelected ? '#14261c' : '#c8d6cc'"
+                      stroke-width="1.2"
+                    />
+                    <text
+                      [attr.x]="p.x * scale"
+                      [attr.y]="p.y * scale + Math.min(rPx * 0.65, 58) + 12.5"
+                      text-anchor="middle"
+                      [attr.fill]="isSelected ? '#ffffff' : '#14261c'"
+                      font-size="9.5"
+                      font-weight="600"
+                      font-family="Plus Jakarta Sans, sans-serif"
+                      pointer-events="none"
+                    >
+                      {{ spec.name }}
+                    </text>
+                  </g>
+                </g>
+              }
+            }
+          </g>
 
           <!-- Layer 4: Live Hover Ghost Preview (before clicking to plant!) -->
           @if (hoverPreview(); as ghost) {
@@ -327,6 +348,7 @@ const SCALE = 80; // 80px per meter -> 10m x 8m = 800 x 640
 })
 export class GuildCanvasComponent {
   @ViewChild('svgEl', { static: true }) svgEl!: ElementRef<SVGSVGElement>;
+  readonly Math = Math;
   readonly planner = inject(GuildPlannerService);
   readonly speciesMap = SPECIES_BY_ID;
   readonly scale = SCALE;
@@ -337,11 +359,25 @@ export class GuildCanvasComponent {
   private hoverPos = signal<{ x: number; y: number } | null>(null);
   private didDrag = false;
 
+  // True vertical food forest layer z-order (bottom to top):
+  // 6: Root/Shade -> 5: Groundcover -> 4: Herbaceous -> 3: Shrub -> 2: Sub-Canopy -> 1: Canopy -> 7: Climbing Vine
+  private readonly layerHeightRank: Record<number, number> = {
+    6: 1,
+    5: 2,
+    4: 3,
+    3: 4,
+    2: 5,
+    1: 6,
+    7: 7,
+  };
+
   readonly sortedPlants = computed(() =>
     [...this.planner.plants()].sort((a, b) => {
-      const ra = SPECIES_BY_ID[a.speciesId]?.radiusMeters ?? 0;
-      const rb = SPECIES_BY_ID[b.speciesId]?.radiusMeters ?? 0;
-      return rb - ra;
+      const la = SPECIES_BY_ID[a.speciesId]?.layer ?? 5;
+      const lb = SPECIES_BY_ID[b.speciesId]?.layer ?? 5;
+      const rankDiff = (this.layerHeightRank[la] ?? 2) - (this.layerHeightRank[lb] ?? 2);
+      if (rankDiff !== 0) return rankDiff;
+      return a.y - b.y;
     })
   );
 
