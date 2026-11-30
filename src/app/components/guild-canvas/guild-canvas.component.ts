@@ -172,12 +172,13 @@ const SCALE = 80; // 80px per meter -> 10m x 8m = 800 x 640
             }
           }
 
-          <!-- Layer 3: Placed Plants (Sorted Canopy-First so Understory is clickable) -->
+          <!-- Layer 3: Placed Plants (Top-Down Watercolor Plan View) -->
           @for (p of sortedPlants(); track p.uid) {
             @let spec = speciesMap[p.speciesId];
             @let isSelected = planner.selectedPlantUid() === p.uid;
+            @let isHovered = hoveredPlantUid() === p.uid;
             @let hasWarning = warningUids().has(p.uid);
-            @let badgeR = spec && spec.layer <= 2 ? 26 : 19;
+            @let rPx = (spec ? spec.radiusMeters : 0.7) * scale;
             @if (spec) {
               <g
                 class="cursor-grab active:cursor-grabbing"
@@ -186,57 +187,45 @@ const SCALE = 80; // 80px per meter -> 10m x 8m = 800 x 640
                 (pointerdown)="onPlantPointerDown($event, p)"
                 (click)="$event.stopPropagation(); planner.selectedPlantUid.set(p.uid)"
               >
-                <defs>
-                  <clipPath [attr.id]="'clip-' + p.uid">
-                    <circle [attr.cx]="p.x * scale" [attr.cy]="p.y * scale" [attr.r]="badgeR - 2" />
-                  </clipPath>
-                </defs>
+                <!-- Selection / Warning / Hover Footprint Guide Ring -->
+                @if (isSelected || isHovered || hasWarning) {
+                  <circle
+                    [attr.cx]="p.x * scale"
+                    [attr.cy]="p.y * scale"
+                    [attr.r]="rPx"
+                    [attr.fill]="hasWarning ? '#dc2626' : spec.color"
+                    [attr.fill-opacity]="hasWarning ? 0.14 : 0.08"
+                    [attr.stroke]="hasWarning ? '#dc2626' : isSelected ? '#14261c' : spec.color"
+                    [attr.stroke-width]="isSelected || hasWarning ? 2.4 : 1.5"
+                    stroke-dasharray="5 4"
+                  />
+                }
 
-                <!-- Mature Canopy / Spread Footprint -->
-                <circle
-                  [attr.cx]="p.x * scale"
-                  [attr.cy]="p.y * scale"
-                  [attr.r]="spec.radiusMeters * scale"
-                  [attr.fill]="hasWarning ? '#dc2626' : spec.color"
-                  [attr.fill-opacity]="hasWarning ? 0.16 : spec.layer <= 2 ? 0.15 : 0.22"
-                  [attr.stroke]="hasWarning ? '#dc2626' : isSelected ? '#14261c' : spec.color"
-                  [attr.stroke-width]="isSelected || hasWarning ? 2.6 : 1.5"
-                  [attr.stroke-dasharray]="spec.layer === 5 ? '4 3' : 'none'"
-                />
-
-                <!-- Botanical Plate Medallion -->
-                <circle
-                  [attr.cx]="p.x * scale"
-                  [attr.cy]="p.y * scale"
-                  [attr.r]="badgeR"
-                  fill="#f7f2e7"
-                  [attr.stroke]="hasWarning ? '#dc2626' : isSelected ? '#14261c' : spec.color"
-                  [attr.stroke-width]="isSelected || hasWarning ? 3 : 2"
-                />
+                <!-- Top-Down Watercolor Botanical Illustration -->
                 <image
-                  [attr.href]="'assets/botanicals/' + spec.id + '.jpg'"
-                  [attr.x]="p.x * scale - badgeR"
-                  [attr.y]="p.y * scale - badgeR"
-                  [attr.width]="badgeR * 2"
-                  [attr.height]="badgeR * 2"
-                  preserveAspectRatio="xMidYMid slice"
-                  [attr.clip-path]="'url(#clip-' + p.uid + ')'"
-                  pointer-events="none"
+                  [attr.href]="'assets/topdown/' + spec.id + '.png'"
+                  [attr.x]="p.x * scale - rPx * 1.06"
+                  [attr.y]="p.y * scale - rPx * 1.06"
+                  [attr.width]="rPx * 2.12"
+                  [attr.height]="rPx * 2.12"
+                  preserveAspectRatio="xMidYMid meet"
+                  [attr.opacity]="spec.layer <= 2 ? 0.88 : 0.96"
+                  style="filter: drop-shadow(0 3px 4px rgba(20, 38, 28, 0.14));"
                 />
 
                 <!-- Warning Badge if placed in bad shade -->
                 @if (hasWarning) {
                   <circle
-                    [attr.cx]="p.x * scale + badgeR * 0.72"
-                    [attr.cy]="p.y * scale - badgeR * 0.72"
-                    r="9"
+                    [attr.cx]="p.x * scale + rPx * 0.55"
+                    [attr.cy]="p.y * scale - rPx * 0.55"
+                    r="10"
                     fill="#dc2626"
                     stroke="#ffffff"
-                    stroke-width="1.8"
+                    stroke-width="2"
                   />
                   <text
-                    [attr.x]="p.x * scale + badgeR * 0.72"
-                    [attr.y]="p.y * scale - badgeR * 0.72 + 4"
+                    [attr.x]="p.x * scale + rPx * 0.55"
+                    [attr.y]="p.y * scale - rPx * 0.55 + 4"
                     text-anchor="middle"
                     fill="#ffffff"
                     font-size="11"
@@ -247,25 +236,38 @@ const SCALE = 80; // 80px per meter -> 10m x 8m = 800 x 640
                   </text>
                 }
 
-                <!-- Plant Label -->
-                <text
-                  [attr.x]="p.x * scale"
-                  [attr.y]="p.y * scale + badgeR + 14"
-                  text-anchor="middle"
-                  fill="#14261c"
-                  font-size="11"
-                  font-weight="600"
-                  font-family="Plus Jakarta Sans, sans-serif"
-                  pointer-events="none"
-                >
-                  {{ spec.name }}
-                </text>
+                <!-- Clean Translucent Label Pill -->
+                <g pointer-events="none" [attr.opacity]="isSelected || isHovered ? 1 : 0.85">
+                  <rect
+                    [attr.x]="p.x * scale - 46"
+                    [attr.y]="p.y * scale + rPx * 0.72"
+                    width="92"
+                    height="17"
+                    rx="8.5"
+                    fill="#ffffff"
+                    fill-opacity="0.86"
+                    [attr.stroke]="isSelected ? '#14261c' : '#d5dfd7'"
+                    stroke-width="1"
+                  />
+                  <text
+                    [attr.x]="p.x * scale"
+                    [attr.y]="p.y * scale + rPx * 0.72 + 12"
+                    text-anchor="middle"
+                    fill="#14261c"
+                    font-size="9.5"
+                    font-weight="600"
+                    font-family="Plus Jakarta Sans, sans-serif"
+                  >
+                    {{ spec.name }}
+                  </text>
+                </g>
               </g>
             }
           }
 
           <!-- Layer 4: Live Hover Ghost Preview (before clicking to plant!) -->
           @if (hoverPreview(); as ghost) {
+            @let grPx = ghost.spec.radiusMeters * scale;
             <g pointer-events="none">
               <!-- Live preview synergy/warning lines to neighbors -->
               @for (pl of ghost.eval.previewLinks; track $index) {
@@ -284,7 +286,7 @@ const SCALE = 80; // 80px per meter -> 10m x 8m = 800 x 640
               <circle
                 [attr.cx]="ghost.x * scale"
                 [attr.cy]="ghost.y * scale"
-                [attr.r]="ghost.spec.radiusMeters * scale"
+                [attr.r]="grPx"
                 [attr.fill]="
                   ghost.eval.status === 'great'
                     ? '#22c55e'
@@ -292,7 +294,7 @@ const SCALE = 80; // 80px per meter -> 10m x 8m = 800 x 640
                     ? '#ef4444'
                     : '#64748b'
                 "
-                fill-opacity="0.18"
+                fill-opacity="0.16"
                 [attr.stroke]="
                   ghost.eval.status === 'great'
                     ? '#16a34a'
@@ -304,20 +306,15 @@ const SCALE = 80; // 80px per meter -> 10m x 8m = 800 x 640
                 stroke-dasharray="6 4"
               />
 
-              <!-- Center dot -->
-              <circle
-                [attr.cx]="ghost.x * scale"
-                [attr.cy]="ghost.y * scale"
-                r="6"
-                [attr.fill]="
-                  ghost.eval.status === 'great'
-                    ? '#16a34a'
-                    : ghost.eval.status === 'warning'
-                    ? '#dc2626'
-                    : '#475569'
-                "
-                stroke="#ffffff"
-                stroke-width="2"
+              <!-- Translucent Watercolor Sprite Ghost -->
+              <image
+                [attr.href]="'assets/topdown/' + ghost.spec.id + '.png'"
+                [attr.x]="ghost.x * scale - grPx * 1.06"
+                [attr.y]="ghost.y * scale - grPx * 1.06"
+                [attr.width]="grPx * 2.12"
+                [attr.height]="grPx * 2.12"
+                preserveAspectRatio="xMidYMid meet"
+                opacity="0.62"
               />
             </g>
           }
