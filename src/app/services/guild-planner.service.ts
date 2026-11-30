@@ -35,7 +35,7 @@ export class GuildPlannerService {
     return this.plants().find((p) => p.uid === uid) ?? null;
   });
 
-  // Compute live spatial synergies and shade-conflict warnings
+  // Compute live spatial synergies and placement warnings (shade, sun, trunk clearance, crowding)
   readonly spatialLinks = computed<SpatialLink[]>(() => {
     const list = this.plants();
     const links: SpatialLink[] = [];
@@ -45,16 +45,66 @@ export class GuildPlannerService {
       const specA = SPECIES_BY_ID[a.speciesId];
       if (!specA) continue;
 
+      let aInShade = false;
+
       for (let j = i + 1; j < list.length; j++) {
         const b = list[j];
         const specB = SPECIES_BY_ID[b.speciesId];
         if (!specB) continue;
 
         const dist = Math.hypot(a.x - b.x, a.y - b.y);
-        const reach = specA.radiusMeters + specB.radiusMeters + 1.25;
+        const distStr = `${dist.toFixed(1)} m`;
 
-        if (dist <= reach) {
-          // Canopy + helper synergies
+        // 1. Trunk clearance warning (< 0.6m from a canopy/sub-canopy trunk, except vines)
+        if (specA.layer <= 2 && specB.layer !== 7 && dist < 0.6) {
+          links.push({
+            fromUid: a.uid,
+            toUid: b.uid,
+            kind: 'warning',
+            label: `${specB.name} is too close to ${specA.name} trunk (${distStr}) — leave 0.6 m clear`,
+          });
+        } else if (specB.layer <= 2 && specA.layer !== 7 && dist < 0.6) {
+          links.push({
+            fromUid: b.uid,
+            toUid: a.uid,
+            kind: 'warning',
+            label: `${specA.name} is too close to ${specB.name} trunk (${distStr}) — leave 0.6 m clear`,
+          });
+        }
+
+        // 2. Same-layer canopy/shrub crowding
+        if (specA.layer <= 3 && specB.layer === specA.layer) {
+          const idealSpacing = (specA.radiusMeters + specB.radiusMeters) * 0.82;
+          if (dist < idealSpacing) {
+            links.push({
+              fromUid: a.uid,
+              toUid: b.uid,
+              kind: 'warning',
+              label: `${specA.name} & ${specB.name} are crowded (${distStr}) — aim for ~${(specA.radiusMeters + specB.radiusMeters).toFixed(1)} m`,
+            });
+          }
+        }
+
+        // 3. Shrub tucked too deep inside canopy tree
+        if (specA.layer <= 2 && specB.layer === 3 && dist < specA.radiusMeters * 0.9) {
+          links.push({
+            fromUid: a.uid,
+            toUid: b.uid,
+            kind: 'warning',
+            label: `${specB.name} is under ${specA.name} canopy — move shrub outside drip line`,
+          });
+        } else if (specB.layer <= 2 && specA.layer === 3 && dist < specB.radiusMeters * 0.9) {
+          links.push({
+            fromUid: b.uid,
+            toUid: a.uid,
+            kind: 'warning',
+            label: `${specA.name} is under ${specB.name} canopy — move shrub outside drip line`,
+          });
+        }
+
+        // 4. Guild helper synergies along the root zone / drip line
+        const reach = specA.radiusMeters + specB.radiusMeters + 1.25;
+        if (dist <= reach && dist >= 0.55) {
           const aIsTree = specA.layer <= 3;
           const bIsTree = specB.layer <= 3;
 
@@ -63,14 +113,14 @@ export class GuildPlannerService {
               fromUid: b.uid,
               toUid: a.uid,
               kind: 'synergy',
-              label: `${specB.name} feeds nitrogen to ${specA.name}`,
+              label: `${specB.name} feeds nitrogen to ${specA.name} (${distStr})`,
             });
           } else if (bIsTree && specA.functions.includes('nitrogen-fixer')) {
             links.push({
               fromUid: a.uid,
               toUid: b.uid,
               kind: 'synergy',
-              label: `${specA.name} feeds nitrogen to ${specB.name}`,
+              label: `${specA.name} feeds nitrogen to ${specB.name} (${distStr})`,
             });
           }
 
@@ -79,14 +129,14 @@ export class GuildPlannerService {
               fromUid: b.uid,
               toUid: a.uid,
               kind: 'synergy',
-              label: `${specB.name} mines minerals for ${specA.name}`,
+              label: `${specB.name} mines minerals for ${specA.name} (${distStr})`,
             });
           } else if (bIsTree && specA.functions.includes('accumulator')) {
             links.push({
               fromUid: a.uid,
               toUid: b.uid,
               kind: 'synergy',
-              label: `${specA.name} mines minerals for ${specB.name}`,
+              label: `${specA.name} mines minerals for ${specB.name} (${distStr})`,
             });
           }
 
@@ -95,21 +145,26 @@ export class GuildPlannerService {
               fromUid: b.uid,
               toUid: a.uid,
               kind: 'synergy',
-              label: `${specB.name} protects ${specA.name} from pests`,
+              label: `${specB.name} protects ${specA.name} from pests (${distStr})`,
             });
           } else if (bIsTree && specA.functions.includes('pest-confuser')) {
             links.push({
               fromUid: a.uid,
               toUid: b.uid,
               kind: 'synergy',
-              label: `${specA.name} protects ${specB.name} from pests`,
+              label: `${specA.name} protects ${specB.name} from pests (${distStr})`,
             });
           }
         }
 
-        // Check northward shade zone cast by canopy trees (sun is to the South, y=8 -> shade falls to smaller y)
-        const checkShade = (tree: PlacedPlant, treeSpec: typeof specA, other: PlacedPlant, otherSpec: typeof specB) => {
-          if (!treeSpec.castsShade || otherSpec.castsShade) return;
+        // 5. Northward shade zone checks
+        const checkShade = (
+          tree: PlacedPlant,
+          treeSpec: typeof specA,
+          other: PlacedPlant,
+          otherSpec: typeof specB
+        ) => {
+          if (!treeSpec.castsShade || otherSpec.castsShade) return false;
           const inShadeX = Math.abs(other.x - tree.x) < treeSpec.radiusMeters * 0.95;
           const inShadeY = other.y < tree.y && other.y > tree.y - treeSpec.radiusMeters * 1.45;
           if (inShadeX && inShadeY) {
@@ -118,21 +173,47 @@ export class GuildPlannerService {
                 fromUid: tree.uid,
                 toUid: other.uid,
                 kind: 'synergy',
-                label: `${treeSpec.name} gives cool northern shade to ${otherSpec.name}`,
+                label: `${treeSpec.name} shelters ${otherSpec.name} in cool northern shade`,
               });
             } else if (otherSpec.sunNeed === 'full') {
               links.push({
                 fromUid: tree.uid,
                 toUid: other.uid,
                 kind: 'warning',
-                label: `${otherSpec.name} needs full sun—move it to the sunny South side!`,
+                label: `${otherSpec.name} gets too much shade under ${treeSpec.name} — move South`,
               });
             }
+            return true;
           }
+          return false;
         };
 
         checkShade(a, specA, b, specB);
-        checkShade(b, specB, a, specA);
+        if (checkShade(b, specB, a, specA)) aInShade = true;
+      }
+
+      // 6. Too-much-sun warning for shade-loving plants left in open sun
+      if (specA.sunNeed === 'shade') {
+        const shelteredByAny =
+          aInShade ||
+          list.some((other) => {
+            if (other.uid === a.uid) return false;
+            const os = SPECIES_BY_ID[other.speciesId];
+            if (!os?.castsShade) return false;
+            return (
+              Math.abs(a.x - other.x) < os.radiusMeters * 0.95 &&
+              a.y < other.y &&
+              a.y > other.y - os.radiusMeters * 1.45
+            );
+          });
+        if (!shelteredByAny) {
+          links.push({
+            fromUid: a.uid,
+            toUid: a.uid,
+            kind: 'warning',
+            label: `${specA.name} gets too much direct sun — move to the cool North side of a tree`,
+          });
+        }
       }
     }
 
@@ -179,7 +260,7 @@ export class GuildPlannerService {
     status: 'great' | 'ok' | 'warning';
     headline: string;
     reasons: string[];
-    previewLinks: Array<{ x: number; y: number; kind: 'synergy' | 'warning' }>;
+    previewLinks: Array<{ x: number; y: number; kind: 'synergy' | 'warning'; distanceMeters: number }>;
   } {
     const spec = SPECIES_BY_ID[speciesId];
     if (!spec) {
@@ -188,7 +269,14 @@ export class GuildPlannerService {
 
     const reasons: string[] = [];
     const warnings: string[] = [];
-    const previewLinks: Array<{ x: number; y: number; kind: 'synergy' | 'warning' }> = [];
+    const previewLinks: Array<{
+      x: number;
+      y: number;
+      kind: 'synergy' | 'warning';
+      distanceMeters: number;
+    }> = [];
+
+    let inTreeShade = false;
 
     for (const other of this.plants()) {
       if (excludeUid && other.uid === excludeUid) continue;
@@ -196,60 +284,87 @@ export class GuildPlannerService {
       if (!otherSpec) continue;
 
       const dist = Math.hypot(x - other.x, y - other.y);
+      const distStr = `${dist.toFixed(1)} m`;
 
-      // Check crowding between same-layer tall trees/shrubs
+      // 1. Keep trunk clear (< 0.6m from canopy/sub-canopy trunk)
+      if (otherSpec.layer <= 2 && spec.layer !== 7 && dist < 0.6) {
+        warnings.push(`Too close to ${otherSpec.name} trunk (${distStr}) — leave 0.6 m clear`);
+        previewLinks.push({ x: other.x, y: other.y, kind: 'warning', distanceMeters: dist });
+      } else if (spec.layer <= 2 && otherSpec.layer !== 7 && dist < 0.6) {
+        warnings.push(`Trunk too close to ${otherSpec.name} (${distStr}) — leave 0.6 m clear`);
+        previewLinks.push({ x: other.x, y: other.y, kind: 'warning', distanceMeters: dist });
+      }
+
+      // 2. Same-layer canopy/shrub crowding
       if (spec.layer <= 3 && otherSpec.layer === spec.layer) {
-        const minSpacing = (spec.radiusMeters + otherSpec.radiusMeters) * 0.65;
+        const minSpacing = (spec.radiusMeters + otherSpec.radiusMeters) * 0.82;
         if (dist < minSpacing) {
-          warnings.push(`Too close to ${otherSpec.name} (canopies crowd each other)`);
-          previewLinks.push({ x: other.x, y: other.y, kind: 'warning' });
+          const ideal = (spec.radiusMeters + otherSpec.radiusMeters).toFixed(1);
+          warnings.push(`Too close to ${otherSpec.name} (${distStr}) — aim for ~${ideal} m apart`);
+          previewLinks.push({ x: other.x, y: other.y, kind: 'warning', distanceMeters: dist });
         }
       }
 
-      // Check northward shade cast by existing canopy trees onto this candidate
+      // 3. Shrub tucked under canopy tree
+      if (spec.layer === 3 && otherSpec.layer <= 2 && dist < otherSpec.radiusMeters * 0.9) {
+        warnings.push(`Too deep under ${otherSpec.name} (${distStr}) — place shrub outside drip line`);
+        previewLinks.push({ x: other.x, y: other.y, kind: 'warning', distanceMeters: dist });
+      }
+
+      // 4. Northward shade cast by existing canopy trees onto candidate
       if (otherSpec.castsShade && !spec.castsShade) {
         const inShadeX = Math.abs(x - other.x) < otherSpec.radiusMeters * 0.95;
         const inShadeY = y < other.y && y > other.y - otherSpec.radiusMeters * 1.45;
         if (inShadeX && inShadeY) {
+          inTreeShade = true;
           if (spec.sunNeed === 'shade') {
-            reasons.push(`Loves cool northern shade from ${otherSpec.name}`);
-            previewLinks.push({ x: other.x, y: other.y, kind: 'synergy' });
+            reasons.push(`Loves cool northern shade from ${otherSpec.name} (${distStr})`);
+            previewLinks.push({ x: other.x, y: other.y, kind: 'synergy', distanceMeters: dist });
           } else if (spec.sunNeed === 'full') {
-            warnings.push(`Too shady under ${otherSpec.name} — try the sunny South side`);
-            previewLinks.push({ x: other.x, y: other.y, kind: 'warning' });
+            warnings.push(`Too much shade under ${otherSpec.name} — move to sunny South side`);
+            previewLinks.push({ x: other.x, y: other.y, kind: 'warning', distanceMeters: dist });
           }
         }
       }
 
-      // Check northward shade cast by this candidate tree onto existing full-sun plants
+      // 5. Northward shade cast by candidate tree onto existing full-sun plants
       if (spec.castsShade && !otherSpec.castsShade) {
         const inShadeX = Math.abs(other.x - x) < spec.radiusMeters * 0.95;
         const inShadeY = other.y < y && other.y > y - spec.radiusMeters * 1.45;
         if (inShadeX && inShadeY && otherSpec.sunNeed === 'full') {
-          warnings.push(`Will shade sun-loving ${otherSpec.name} to its North`);
-          previewLinks.push({ x: other.x, y: other.y, kind: 'warning' });
+          warnings.push(`Will cast too much shade on sun-loving ${otherSpec.name}`);
+          previewLinks.push({ x: other.x, y: other.y, kind: 'warning', distanceMeters: dist });
         }
       }
 
-      // Check guild helper synergies
+      // 6. Drip-line & guild helper synergies
       const reach = spec.radiusMeters + otherSpec.radiusMeters + 1.25;
-      if (dist <= reach) {
+      if (dist <= reach && dist >= 0.6) {
+        const onDripLine =
+          otherSpec.layer <= 2 &&
+          dist >= otherSpec.radiusMeters * 0.65 &&
+          dist <= otherSpec.radiusMeters * 1.35;
+        const dripNote = onDripLine ? `ideal drip line, ${distStr}` : distStr;
+
         if (otherSpec.layer <= 3 && spec.functions.includes('nitrogen-fixer')) {
-          reasons.push(`Feeds nitrogen to ${otherSpec.name}`);
-          previewLinks.push({ x: other.x, y: other.y, kind: 'synergy' });
+          reasons.push(`Feeds nitrogen to ${otherSpec.name} (${dripNote})`);
+          previewLinks.push({ x: other.x, y: other.y, kind: 'synergy', distanceMeters: dist });
         } else if (spec.layer <= 3 && otherSpec.functions.includes('nitrogen-fixer')) {
-          reasons.push(`Gets nitrogen from ${otherSpec.name}`);
-          previewLinks.push({ x: other.x, y: other.y, kind: 'synergy' });
-        }
-        if (otherSpec.layer <= 3 && spec.functions.includes('accumulator')) {
-          reasons.push(`Mines deep minerals for ${otherSpec.name}`);
-          previewLinks.push({ x: other.x, y: other.y, kind: 'synergy' });
-        }
-        if (otherSpec.layer <= 3 && spec.functions.includes('pest-confuser')) {
-          reasons.push(`Protects ${otherSpec.name} from pests`);
-          previewLinks.push({ x: other.x, y: other.y, kind: 'synergy' });
+          reasons.push(`Gets nitrogen from ${otherSpec.name} (${distStr})`);
+          previewLinks.push({ x: other.x, y: other.y, kind: 'synergy', distanceMeters: dist });
+        } else if (otherSpec.layer <= 3 && spec.functions.includes('accumulator')) {
+          reasons.push(`Mines deep minerals for ${otherSpec.name} (${dripNote})`);
+          previewLinks.push({ x: other.x, y: other.y, kind: 'synergy', distanceMeters: dist });
+        } else if (otherSpec.layer <= 3 && spec.functions.includes('pest-confuser')) {
+          reasons.push(`Protects ${otherSpec.name} from pests (${dripNote})`);
+          previewLinks.push({ x: other.x, y: other.y, kind: 'synergy', distanceMeters: dist });
         }
       }
+    }
+
+    // 7. Too much direct sun for shade-loving species
+    if (spec.sunNeed === 'shade' && !inTreeShade) {
+      warnings.push('Too much direct sun — tuck on the cool North side of a canopy tree');
     }
 
     if (warnings.length > 0) {
@@ -270,21 +385,12 @@ export class GuildPlannerService {
       };
     }
 
-    if (spec.sunNeed === 'shade') {
-      return {
-        status: 'ok',
-        headline: 'Tip: tuck on the cool North side of a tree',
-        reasons: ['Prefers dappled shade under a canopy tree.'],
-        previewLinks,
-      };
-    }
-
     return {
       status: 'ok',
       headline:
         spec.layer <= 2
-          ? 'Good open sun for a canopy anchor'
-          : 'Open sun — place near a tree to form a guild',
+          ? 'Good open sun for a canopy anchor (~3.5–4m from other trees)'
+          : 'Open sun — move near a tree drip line (green ring) to form a guild',
       reasons: [],
       previewLinks,
     };

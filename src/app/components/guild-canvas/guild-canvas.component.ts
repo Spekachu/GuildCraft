@@ -288,21 +288,89 @@ const SCALE = 80; // 80px per meter -> 10m x 8m = 800 x 640
             }
           </g>
 
-          <!-- Layer 4: Live Hover Ghost Preview (before clicking to plant!) -->
+          <!-- Layer 4b: Drip-Line Sweet-Spot & Trunk Keep-Clear Guides (shown while Placing or Dragging!) -->
+          @if (activeMovingSpec(); as movingSpec) {
+            <g pointer-events="none">
+              @for (p of sortedPlants(); track p.uid) {
+                @let treeSpec = speciesMap[p.speciesId];
+                @if (treeSpec && treeSpec.layer <= 2 && p.uid !== draggingUid()) {
+                  @let rPx = treeSpec.radiusMeters * scale;
+                  <!-- Trunk Keep-Clear Collar (0.6m) -->
+                  @if (movingSpec.layer !== 7) {
+                    <circle
+                      [attr.cx]="p.x * scale"
+                      [attr.cy]="p.y * scale"
+                      [attr.r]="0.6 * scale"
+                      fill="#dc2626"
+                      fill-opacity="0.1"
+                      stroke="#dc2626"
+                      stroke-width="1.2"
+                      stroke-dasharray="3 3"
+                    />
+                  }
+                  <!-- Drip-Line Ideal Guild Zone Ring (when placing/dragging understory helpers) -->
+                  @if (movingSpec.layer >= 4 && movingSpec.layer <= 6 && movingSpec.sunNeed !== 'shade') {
+                    <circle
+                      [attr.cx]="p.x * scale"
+                      [attr.cy]="p.y * scale"
+                      [attr.r]="rPx"
+                      fill="none"
+                      stroke="#16a34a"
+                      [attr.stroke-width]="rPx * 0.55"
+                      stroke-opacity="0.14"
+                    />
+                    <circle
+                      [attr.cx]="p.x * scale"
+                      [attr.cy]="p.y * scale"
+                      [attr.r]="rPx"
+                      fill="none"
+                      stroke="#16a34a"
+                      stroke-width="1.2"
+                      stroke-dasharray="4 4"
+                      stroke-opacity="0.55"
+                    />
+                  }
+                }
+              }
+            </g>
+          }
+
+          <!-- Layer 5: Live Hover Ghost Preview + Meter Distance Pills -->
           @if (hoverPreview(); as ghost) {
             @let grPx = ghost.spec.radiusMeters * scale;
             <g pointer-events="none">
-              <!-- Live preview synergy/warning lines to neighbors -->
+              <!-- Live preview synergy/warning lines with meter distance badges -->
               @for (pl of ghost.eval.previewLinks; track $index) {
+                @let midX = ((ghost.x + pl.x) / 2) * scale;
+                @let midY = ((ghost.y + pl.y) / 2) * scale;
                 <line
                   [attr.x1]="ghost.x * scale"
                   [attr.y1]="ghost.y * scale"
                   [attr.x2]="pl.x * scale"
                   [attr.y2]="pl.y * scale"
                   [attr.stroke]="pl.kind === 'synergy' ? '#16a34a' : '#dc2626'"
-                  stroke-width="2.6"
+                  stroke-width="2.4"
                   stroke-dasharray="5 4"
                 />
+                <rect
+                  [attr.x]="midX - 20"
+                  [attr.y]="midY - 9"
+                  width="40"
+                  height="16"
+                  rx="8"
+                  [attr.fill]="pl.kind === 'synergy' ? '#16a34a' : '#dc2626'"
+                />
+                <text
+                  [attr.x]="midX"
+                  [attr.y]="midY + 2.5"
+                  text-anchor="middle"
+                  fill="#ffffff"
+                  font-size="9.5"
+                  font-weight="600"
+                  font-family="JetBrains Mono, monospace"
+                >
+                  {{ pl.distanceMeters.toFixed(1) }}m
+                </text>
               }
 
               <!-- Ghost canopy footprint ring -->
@@ -341,6 +409,44 @@ const SCALE = 80; // 80px per meter -> 10m x 8m = 800 x 640
               />
             </g>
           }
+
+          <!-- Live Meter Distance Pills while Dragging an Existing Plant -->
+          @if (dragPreviewLinks(); as dLinks) {
+            <g pointer-events="none">
+              @for (pl of dLinks.links; track $index) {
+                @let midX = ((dLinks.x + pl.x) / 2) * scale;
+                @let midY = ((dLinks.y + pl.y) / 2) * scale;
+                <line
+                  [attr.x1]="dLinks.x * scale"
+                  [attr.y1]="dLinks.y * scale"
+                  [attr.x2]="pl.x * scale"
+                  [attr.y2]="pl.y * scale"
+                  [attr.stroke]="pl.kind === 'synergy' ? '#16a34a' : '#dc2626'"
+                  stroke-width="2.4"
+                  stroke-dasharray="5 4"
+                />
+                <rect
+                  [attr.x]="midX - 20"
+                  [attr.y]="midY - 9"
+                  width="40"
+                  height="16"
+                  rx="8"
+                  [attr.fill]="pl.kind === 'synergy' ? '#16a34a' : '#dc2626'"
+                />
+                <text
+                  [attr.x]="midX"
+                  [attr.y]="midY + 2.5"
+                  text-anchor="middle"
+                  fill="#ffffff"
+                  font-size="9.5"
+                  font-weight="600"
+                  font-family="JetBrains Mono, monospace"
+                >
+                  {{ pl.distanceMeters.toFixed(1) }}m
+                </text>
+              }
+            </g>
+          }
         </svg>
       </div>
     </div>
@@ -353,7 +459,7 @@ export class GuildCanvasComponent {
   readonly speciesMap = SPECIES_BY_ID;
   readonly scale = SCALE;
 
-  private draggingUid = signal<string | null>(null);
+  readonly draggingUid = signal<string | null>(null);
   private dragOffset = { x: 0, y: 0 };
   readonly hoveredPlantUid = signal<string | null>(null);
   private hoverPos = signal<{ x: number; y: number } | null>(null);
@@ -395,6 +501,7 @@ export class GuildCanvasComponent {
     const byUid = new Map(this.planner.plants().map((p) => [p.uid, p]));
     return this.planner
       .spatialLinks()
+      .filter((l) => l.fromUid !== l.toUid)
       .map((link) => {
         const from = byUid.get(link.fromUid);
         const to = byUid.get(link.toUid);
@@ -408,6 +515,26 @@ export class GuildCanvasComponent {
         };
       })
       .filter((x): x is NonNullable<typeof x> => x !== null);
+  });
+
+  readonly activeMovingSpec = computed(() => {
+    const brushId = this.planner.activeBrushSpeciesId();
+    if (brushId) return SPECIES_BY_ID[brushId] ?? null;
+    const dragId = this.draggingUid();
+    if (dragId) {
+      const p = this.planner.plants().find((x) => x.uid === dragId);
+      if (p) return SPECIES_BY_ID[p.speciesId] ?? null;
+    }
+    return null;
+  });
+
+  readonly dragPreviewLinks = computed(() => {
+    const dragId = this.draggingUid();
+    if (!dragId) return null;
+    const p = this.planner.plants().find((x) => x.uid === dragId);
+    if (!p) return null;
+    const ev = this.planner.evaluatePlacement(p.speciesId, p.x, p.y, p.uid);
+    return { x: p.x, y: p.y, links: ev.previewLinks };
   });
 
   readonly hoverPreview = computed(() => {
