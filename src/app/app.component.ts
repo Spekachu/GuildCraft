@@ -1,7 +1,7 @@
-import { Component, HostListener, inject, signal } from '@angular/core';
+import { Component, HostListener, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { GuildPlannerService } from './services/guild-planner.service';
-import { CLIMATE_META, ClimateZone, GuildSpecies } from './data/guild-species';
+import { CLIMATE_META, ClimateZone, GuildSpecies, LAYER_META } from './data/guild-species';
 import { GuildCanvasComponent } from './components/guild-canvas/guild-canvas.component';
 import { GuildTurntable3dComponent } from './components/guild-turntable-3d/guild-turntable-3d.component';
 import { GuildAnalyticsComponent } from './components/guild-analytics/guild-analytics.component';
@@ -117,24 +117,80 @@ import { GuildAnalyticsComponent } from './components/guild-analytics/guild-anal
             <!-- Mobile-Only Horizontal Swipeable Plant Tray right below the Stage -->
             <div class="lg:hidden studio-panel p-3 space-y-2">
               <div class="flex items-center justify-between gap-2">
-                <span class="font-mono text-[10px] uppercase tracking-wider text-[#1b6b43] font-semibold">
-                  Tap a Plant to Place
-                </span>
+                <div class="flex items-center gap-2">
+                  <span class="font-mono text-[10px] uppercase tracking-wider text-[#1b6b43] font-semibold">
+                    Tap a Plant to Place
+                  </span>
+                  <button
+                    type="button"
+                    (click)="showLayerLegend.set(!showLayerLegend())"
+                    class="px-2 py-0.5 rounded-full text-[10px] font-semibold border transition-colors"
+                    [class]="
+                      showLayerLegend()
+                        ? 'bg-[#1b6b43] text-white border-[#1b6b43]'
+                        : 'bg-[#f4f7f5] text-[#284533] border-[#d3e0d7]'
+                    "
+                  >
+                    ? 7 Layers
+                  </button>
+                </div>
                 @if (planner.activeBrushSpeciesId()) {
                   <button
                     type="button"
                     (click)="planner.activeBrushSpeciesId.set(null)"
                     class="px-2 py-0.5 rounded-md bg-[#14261c] text-white text-[11px] font-semibold"
                   >
-                    Done Placing
+                    Done
+                  </button>
+                } @else if (selectedLayerFilter() !== null) {
+                  <button
+                    type="button"
+                    (click)="selectedLayerFilter.set(null)"
+                    class="text-[11px] font-semibold text-[#1b6b43]"
+                  >
+                    Show All
                   </button>
                 } @else {
                   <span class="text-[11px] text-[#56695d]">Swipe →</span>
                 }
               </div>
 
+              @if (showLayerLegend()) {
+                <div class="rounded-xl bg-[#f7faf7] border border-[#dce6de] p-2.5 space-y-1.5 text-[11px]">
+                  <div class="flex items-center justify-between">
+                    <span class="font-semibold text-[#14261c]">Food Forest Layers (tap to filter)</span>
+                    @if (selectedLayerFilter() !== null) {
+                      <button type="button" (click)="selectedLayerFilter.set(null)" class="text-[10px] font-semibold text-[#1b6b43]">
+                        Reset
+                      </button>
+                    }
+                  </div>
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-1">
+                    @for (lm of layerMeta; track lm.layer) {
+                      <button
+                        type="button"
+                        (click)="toggleLayerFilter(lm.layer)"
+                        class="text-left px-2 py-1 rounded-lg border flex items-start gap-2 transition-colors"
+                        [class]="
+                          selectedLayerFilter() === lm.layer
+                            ? 'bg-[#e6f5ec] border-[#1b6b43]'
+                            : 'bg-white border-[#e5ece7] hover:border-[#b9ccb9]'
+                        "
+                      >
+                        <span class="w-2 h-2 rounded-full mt-1 shrink-0" [style.backgroundColor]="lm.color"></span>
+                        <div class="min-w-0">
+                          <span class="font-mono font-bold text-[10px] text-[#14261c]">L{{ lm.layer }} {{ lm.label }}</span>
+                          <span class="text-[10px] text-[#56695d] ml-1">({{ lm.height }})</span>
+                          <p class="text-[10px] text-[#56695d] leading-snug">{{ lm.role }}</p>
+                        </div>
+                      </button>
+                    }
+                  </div>
+                </div>
+              }
+
               <div class="flex gap-2 overflow-x-auto pb-1 snap-x">
-                @for (spec of planner.availableSpecies(); track spec.id) {
+                @for (spec of filteredSpecies(); track spec.id) {
                   @let active = planner.activeBrushSpeciesId() === spec.id;
                   <button
                     type="button"
@@ -157,8 +213,8 @@ import { GuildAnalyticsComponent } from './components/guild-analytics/guild-anal
                     <span class="font-display font-bold text-[11px] text-[#14261c] leading-tight line-clamp-1 w-full">
                       {{ spec.name }}
                     </span>
-                    <span class="font-mono text-[9px] text-[#56695d]">
-                      L{{ spec.layer }}
+                    <span class="font-mono text-[9px] text-[#56695d] truncate w-full">
+                      L{{ spec.layer }} · {{ spec.layerLabel }}
                     </span>
                   </button>
                 }
@@ -168,14 +224,71 @@ import { GuildAnalyticsComponent } from './components/guild-analytics/guild-anal
 
           <!-- Desktop Left Sidebar: Full Plant Species Palette -->
           <aside class="hidden lg:block lg:order-1 lg:col-span-3 studio-panel p-4 space-y-3">
-            <div>
-              <p class="font-mono text-[10px] uppercase tracking-wider text-[#1b6b43] font-semibold">
-                Tools &amp; Plant Palette
-              </p>
-              <p class="text-xs text-[#56695d] mt-0.5">
-                Pick a plant to place once (hold Shift for multiples), then drag or orbit freely.
-              </p>
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <p class="font-mono text-[10px] uppercase tracking-wider text-[#1b6b43] font-semibold">
+                  Tools &amp; Plant Palette
+                </p>
+                <p class="text-xs text-[#56695d] mt-0.5">
+                  Pick a plant to place once (hold Shift for multiples), then drag or orbit freely.
+                </p>
+              </div>
+              <button
+                type="button"
+                (click)="showLayerLegend.set(!showLayerLegend())"
+                class="shrink-0 px-2 py-1 rounded-lg text-[10px] font-semibold border transition-colors"
+                [class]="
+                  showLayerLegend()
+                    ? 'bg-[#1b6b43] text-white border-[#1b6b43]'
+                    : 'bg-[#f4f7f5] text-[#284533] border-[#d3e0d7] hover:bg-white'
+                "
+                title="Explain the 7 Food Forest Layers (L1–L7)"
+              >
+                ? 7 Layers
+              </button>
             </div>
+
+            @if (showLayerLegend()) {
+              <div class="rounded-xl bg-[#f7faf7] border border-[#dce6de] p-2.5 space-y-1.5">
+                <div class="flex items-center justify-between text-[11px]">
+                  <span class="font-semibold text-[#14261c]">7 Food Forest Layers</span>
+                  @if (selectedLayerFilter() !== null) {
+                    <button
+                      type="button"
+                      (click)="selectedLayerFilter.set(null)"
+                      class="text-[10px] font-semibold text-[#1b6b43] hover:underline"
+                    >
+                      Show All
+                    </button>
+                  } @else {
+                    <span class="text-[10px] text-[#56695d]">Click to filter</span>
+                  }
+                </div>
+                <div class="space-y-1">
+                  @for (lm of layerMeta; track lm.layer) {
+                    <button
+                      type="button"
+                      (click)="toggleLayerFilter(lm.layer)"
+                      class="w-full text-left px-2 py-1 rounded-lg border flex items-start gap-2 transition-colors"
+                      [class]="
+                        selectedLayerFilter() === lm.layer
+                          ? 'bg-[#e6f5ec] border-[#1b6b43]'
+                          : 'bg-white border-[#e5ece7] hover:border-[#b9ccb9]'
+                      "
+                    >
+                      <span class="w-2 h-2 rounded-full mt-1 shrink-0" [style.backgroundColor]="lm.color"></span>
+                      <div class="min-w-0">
+                        <div class="flex items-center gap-1.5">
+                          <span class="font-mono font-bold text-[10px] text-[#14261c]">L{{ lm.layer }} {{ lm.label }}</span>
+                          <span class="text-[10px] text-[#56695d]">{{ lm.height }}</span>
+                        </div>
+                        <p class="text-[10px] text-[#56695d] leading-snug">{{ lm.role }}</p>
+                      </div>
+                    </button>
+                  }
+                </div>
+              </div>
+            }
 
             <button
               type="button"
@@ -192,7 +305,7 @@ import { GuildAnalyticsComponent } from './components/guild-analytics/guild-anal
             </button>
 
             <div class="space-y-2 max-h-[590px] overflow-y-auto pr-1">
-              @for (spec of planner.availableSpecies(); track spec.id) {
+              @for (spec of filteredSpecies(); track spec.id) {
                 @let active = planner.activeBrushSpeciesId() === spec.id;
                 <button
                   type="button"
@@ -217,8 +330,11 @@ import { GuildAnalyticsComponent } from './components/guild-analytics/guild-anal
                       <span class="font-display font-bold text-xs text-[#14261c] truncate">
                         {{ spec.name }}
                       </span>
-                      <span class="font-mono text-[10px] text-[#56695d] shrink-0">
-                        L{{ spec.layer }}
+                      <span
+                        class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[#f1f5f2] text-[#2d4a39] shrink-0"
+                        [title]="'Layer ' + spec.layer + ': ' + spec.layerLabel"
+                      >
+                        L{{ spec.layer }} · {{ spec.layerLabel }}
                       </span>
                     </div>
                     <p class="text-[11px] text-[#56695d] leading-snug mt-0.5 line-clamp-2">
@@ -288,9 +404,22 @@ export class AppComponent {
   readonly planner = inject(GuildPlannerService);
   readonly climateMeta = CLIMATE_META;
   readonly climateZones: ClimateZone[] = ['central-eu', 'maritime', 'mediterranean'];
+  readonly layerMeta = LAYER_META;
   readonly viewMode = signal<'2d' | '3d'>('3d');
+  readonly showLayerLegend = signal(false);
+  readonly selectedLayerFilter = signal<number | null>(null);
   readonly copied = signal(false);
   readonly lightboxSpecies = signal<GuildSpecies | null>(null);
+
+  readonly filteredSpecies = computed(() => {
+    const all = this.planner.availableSpecies();
+    const layer = this.selectedLayerFilter();
+    return layer === null ? all : all.filter((s) => s.layer === layer);
+  });
+
+  toggleLayerFilter(layer: number): void {
+    this.selectedLayerFilter.set(this.selectedLayerFilter() === layer ? null : layer);
+  }
 
   @HostListener('window:keydown.escape')
   onEscape(): void {

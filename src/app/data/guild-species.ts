@@ -53,6 +53,24 @@ export const FUNCTION_META: Record<EcoFunction, { label: string; color: string }
   'pest-confuser': { label: 'Pest Confuser', color: '#c44d63' },
 };
 
+export interface LayerMeta {
+  layer: number;
+  label: string;
+  height: string;
+  role: string;
+  color: string;
+}
+
+export const LAYER_META: LayerMeta[] = [
+  { layer: 1, label: 'Canopy', height: '3.5m+', role: 'Tall focal fruit/nut trees casting dappled shade', color: '#1f6a40' },
+  { layer: 2, label: 'Sub-Canopy', height: '~2.5m', role: 'Smaller trees & woody nitrogen-fixers', color: '#3b804e' },
+  { layer: 3, label: 'Shrub', height: '~1.8m', role: 'Berry bushes placed around the sunny drip line', color: '#5b8a42' },
+  { layer: 4, label: 'Herbaceous', height: '~1.0m', role: 'Mineral-mining, aromatic & pollinator herbs', color: '#7c52b8' },
+  { layer: 5, label: 'Groundcover', height: '<0.4m', role: 'Spreading living mulch that holds soil moisture', color: '#4c9450' },
+  { layer: 6, label: 'Root / Bulb', height: 'Underground', role: 'Shade-tolerant bulbs & edible roots below trees', color: '#a06938' },
+  { layer: 7, label: 'Vine / Climber', height: 'Vertical', role: 'Climbs poles or tree edges for vertical harvest', color: '#c85a32' },
+];
+
 export const MONTH_LABELS = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
 
 export const GUILD_SPECIES: GuildSpecies[] = [
