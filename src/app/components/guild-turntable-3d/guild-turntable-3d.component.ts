@@ -7,6 +7,7 @@ import {
   computed,
   effect,
   inject,
+  output,
   signal,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
@@ -31,105 +32,109 @@ interface BillboardEntry {
   template: `
     <div class="studio-panel overflow-hidden flex flex-col">
       <!-- 3D Turntable Toolbar -->
-      <div class="px-4 py-3 border-b border-[#e5ebe6] bg-[#f8faf8] flex flex-wrap items-center justify-between gap-2 text-xs">
-        <div class="flex items-center gap-3">
+      <div class="px-3 sm:px-4 py-2.5 border-b border-[#e5ebe6] bg-[#f8faf8] flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div class="flex items-center gap-2">
           <span class="font-mono text-[11px] font-semibold text-[#1b6b43]">
-            3D Watercolor Turntable
+            3D Turntable
           </span>
-          <span class="text-[#56695d] hidden sm:inline">
-            Drag to orbit 360° · Scroll to zoom · Click turntable to plant
+          <span class="text-[#56695d] hidden md:inline">
+            Drag to orbit · Tap plant to select · Drag selected to move
           </span>
         </div>
 
-        <div class="flex flex-wrap items-center gap-1.5">
+        <div class="flex flex-wrap items-center gap-1">
           <button
             type="button"
             (click)="autoRotate.set(!autoRotate())"
-            class="px-2.5 py-1 rounded-lg font-medium border transition-colors"
+            class="px-2 py-1 rounded-lg font-medium border transition-colors text-[11px]"
             [class]="
               autoRotate()
                 ? 'bg-[#e3f1ea] text-[#145334] border-[#a9d4be]'
                 : 'bg-white text-[#56695d] border-[#dce4de]'
             "
           >
-            {{ autoRotate() ? '⟳ Spinning' : '⟳ Auto-Spin' }}
+            {{ autoRotate() ? '⟳ Spin' : '⟳ Spin' }}
           </button>
           <button
             type="button"
             (click)="snapCamera('diorama')"
-            class="px-2.5 py-1 rounded-lg font-medium border bg-white text-[#56695d] border-[#dce4de] hover:bg-[#f4f7f5] transition-colors"
+            class="px-2 py-1 rounded-lg font-medium border bg-white text-[#56695d] border-[#dce4de] hover:bg-[#f4f7f5] transition-colors text-[11px]"
           >
-            3/4 View
+            3/4
           </button>
           <button
             type="button"
             (click)="snapCamera('top')"
-            class="px-2.5 py-1 rounded-lg font-medium border bg-white text-[#56695d] border-[#dce4de] hover:bg-[#f4f7f5] transition-colors"
+            class="px-2 py-1 rounded-lg font-medium border bg-white text-[#56695d] border-[#dce4de] hover:bg-[#f4f7f5] transition-colors text-[11px]"
           >
-            Top-Down
+            Top
           </button>
           <button
             type="button"
             (click)="planner.showShade.set(!planner.showShade())"
-            class="px-2.5 py-1 rounded-lg font-medium border transition-colors"
+            class="px-2 py-1 rounded-lg font-medium border transition-colors text-[11px]"
             [class]="
               planner.showShade()
                 ? 'bg-[#e3f1ea] text-[#145334] border-[#a9d4be]'
                 : 'bg-white text-[#56695d] border-[#dce4de]'
             "
           >
-            North Shade
+            Shade
           </button>
           <button
             type="button"
             (click)="planner.showSynergies.set(!planner.showSynergies())"
-            class="px-2.5 py-1 rounded-lg font-medium border transition-colors"
+            class="px-2 py-1 rounded-lg font-medium border transition-colors text-[11px]"
             [class]="
               planner.showSynergies()
                 ? 'bg-[#e3f1ea] text-[#145334] border-[#a9d4be]'
                 : 'bg-white text-[#56695d] border-[#dce4de]'
             "
           >
-            Synergy Arcs
+            Links
           </button>
         </div>
       </div>
 
       <!-- Live Mode & Placement Feedback Strip -->
       <div
-        class="px-4 py-2 border-b text-xs font-medium flex flex-wrap items-center justify-between gap-2 transition-colors"
+        class="px-3 sm:px-4 py-2 border-b text-xs font-medium flex flex-wrap items-center justify-between gap-2 transition-colors"
         [class]="
-          hoverFeedback()?.status === 'great'
+          activeFeedback()?.status === 'great'
             ? 'bg-[#e6f6ec] border-[#b7e2c7] text-[#14532d]'
-            : hoverFeedback()?.status === 'warning'
+            : activeFeedback()?.status === 'warning'
             ? 'bg-[#fdecec] border-[#f3c2c2] text-[#8a2323]'
             : planner.activeBrushSpeciesId()
             ? 'bg-[#eef5ff] border-[#c4daf7] text-[#1d4273]'
             : 'bg-[#f4f7f4] border-[#e5ebe6] text-[#45594d]'
         "
       >
-        <div class="flex items-center gap-2">
+        <div class="flex items-center gap-2 min-w-0">
           <span
-            class="font-mono text-[10px] uppercase tracking-wider px-2 py-0.5 rounded font-semibold"
+            class="font-mono text-[10px] uppercase tracking-wider px-2 py-0.5 rounded font-semibold shrink-0"
             [class]="
               planner.activeBrushSpeciesId()
                 ? 'bg-[#1b6b43] text-white'
+                : draggingUid()
+                ? 'bg-[#1d4273] text-white'
                 : 'bg-[#dfe7e1] text-[#263d30]'
             "
           >
-            {{
-              planner.activeBrushSpeciesId()
-                ? 'Placing: ' + speciesMap[planner.activeBrushSpeciesId()!].name
-                : 'Orbit / Inspect'
-            }}
+            @if (planner.activeBrushSpeciesId(); as bid) {
+              Placing: {{ speciesMap[bid].name }}
+            } @else if (draggingUid()) {
+              Moving
+            } @else {
+              Orbit / Inspect
+            }
           </span>
-          <span>
-            @if (hoverFeedback(); as fb) {
+          <span class="truncate">
+            @if (activeFeedback(); as fb) {
               {{ fb.headline }}
             } @else if (planner.activeBrushSpeciesId()) {
-              Hover over the circular soil disc to preview placement, then click to plant.
+              Tap or click the soil disc to plant (auto-returns to Orbit after).
             } @else {
-              Drag to rotate around the guild, click any watercolor plant to inspect, or pick a species on the left to plant.
+              Drag to orbit 360°, tap a plant to inspect, or drag the selected plant to move it.
             }
           </span>
         </div>
@@ -138,41 +143,84 @@ interface BillboardEntry {
           <button
             type="button"
             (click)="planner.activeBrushSpeciesId.set(null)"
-            class="px-2.5 py-0.5 rounded-md bg-white/90 border border-[#c9d7cd] text-[11px] font-semibold text-[#14261c] hover:bg-white"
+            class="px-2.5 py-0.5 rounded-md bg-white/90 border border-[#c9d7cd] text-[11px] font-semibold text-[#14261c] hover:bg-white shrink-0"
           >
-            Done Placing (Esc)
+            Cancel
           </button>
         }
       </div>
 
       <!-- 3D WebGL Viewport -->
-      <div class="relative w-full h-[540px] sm:h-[580px] bg-[#f3efe4] select-none">
+      <div class="relative w-full h-[52vh] min-h-[360px] max-h-[580px] lg:h-[580px] bg-[#f3efe4] select-none">
         <div
           #viewport
-          class="w-full h-full"
+          class="w-full h-full touch-none"
           [class.cursor-crosshair]="!!planner.activeBrushSpeciesId()"
-          [class.cursor-grab]="!planner.activeBrushSpeciesId()"
+          [class.cursor-grabbing]="!!draggingUid()"
+          [class.cursor-grab]="!planner.activeBrushSpeciesId() && !draggingUid()"
           (pointerdown)="onPointerDown($event)"
           (pointermove)="onPointerMove($event)"
           (pointerup)="onPointerUp($event)"
+          (pointercancel)="onPointerUp($event)"
           (pointerleave)="onPointerLeave()"
         ></div>
 
-        <!-- Subtle Compass & Legend Overlay -->
-        <div class="pointer-events-none absolute bottom-3 left-3 flex flex-wrap items-center gap-2 text-[11px]">
-          <span class="px-2.5 py-1 rounded-full bg-white/85 backdrop-blur-sm border border-[#dce4de] text-[#294234] font-mono">
-            N ↑ Cool Shade · S ↓ Full Sun
-          </span>
-          <span class="px-2.5 py-1 rounded-full bg-white/85 backdrop-blur-sm border border-[#dce4de] text-[#1b6b43] font-medium">
-            Green ring = ideal drip line
+        <!-- Compact Score & Plant Count Pill (top-right, especially helpful on mobile) -->
+        <div class="pointer-events-none absolute top-2.5 right-2.5 flex items-center gap-1.5 text-[11px]">
+          <span class="px-2.5 py-1 rounded-full bg-white/90 backdrop-blur-sm border border-[#dce4de] text-[#1b6b43] font-mono font-bold shadow-sm">
+            Score {{ planner.guildScore() }}/100
           </span>
         </div>
 
-        <div class="pointer-events-none absolute top-3 right-3 text-[11px]">
-          <span class="px-2.5 py-1 rounded-full bg-white/85 backdrop-blur-sm border border-[#dce4de] text-[#4e6155] font-mono">
-            {{ planner.plants().length }} plants · 2.5D Watercolor
-          </span>
-        </div>
+        <!-- Floating Selected Plant Quick-Action Pill -->
+        @if (selectedSpec(); as sel) {
+          <div class="absolute bottom-3 left-1/2 -translate-x-1/2 z-10 max-w-[94%] flex items-center gap-2 px-3 py-1.5 rounded-2xl bg-white/95 backdrop-blur-md border border-[#cddad0] shadow-md text-xs">
+            <span
+              class="w-2.5 h-2.5 rounded-full shrink-0"
+              [style.backgroundColor]="sel.spec.color"
+            ></span>
+            <div class="min-w-0">
+              <span class="font-display font-bold text-[#14261c] truncate block leading-tight">
+                {{ sel.spec.name }}
+              </span>
+              <span class="text-[10px] text-[#56695d] font-mono hidden sm:inline">
+                Drag this plant to reposition
+              </span>
+            </div>
+            <button
+              type="button"
+              (click)="zoomPlate.emit(sel.spec)"
+              class="px-2 py-1 rounded-lg bg-[#f3eee2] hover:bg-[#eae2d0] text-[#3a3326] font-semibold text-[11px] shrink-0 transition-colors"
+            >
+              Plate
+            </button>
+            <button
+              type="button"
+              (click)="planner.removePlant(sel.plant.uid)"
+              class="px-2 py-1 rounded-lg bg-[#fceaea] hover:bg-[#f7d8d8] text-[#9b2626] font-semibold text-[11px] shrink-0 transition-colors"
+            >
+              Remove
+            </button>
+            <button
+              type="button"
+              (click)="planner.selectedPlantUid.set(null)"
+              class="px-1.5 py-1 rounded-lg text-[#56695d] hover:bg-[#eef3ef] text-[11px] shrink-0"
+              aria-label="Deselect plant"
+            >
+              ✕
+            </button>
+          </div>
+        } @else {
+          <!-- Subtle Compass Hint when nothing selected -->
+          <div class="pointer-events-none absolute bottom-2.5 left-2.5 flex flex-wrap items-center gap-1.5 text-[10px] sm:text-[11px]">
+            <span class="px-2.5 py-1 rounded-full bg-white/85 backdrop-blur-sm border border-[#dce4de] text-[#294234] font-mono">
+              N ↑ Shade · S ↓ Sun
+            </span>
+            <span class="hidden sm:inline-block px-2.5 py-1 rounded-full bg-white/85 backdrop-blur-sm border border-[#dce4de] text-[#1b6b43] font-medium">
+              Green ring = ideal drip line
+            </span>
+          </div>
+        }
       </div>
     </div>
   `,
@@ -180,15 +228,35 @@ interface BillboardEntry {
 export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
   readonly planner = inject(GuildPlannerService);
   readonly speciesMap = SPECIES_BY_ID;
-  readonly autoRotate = signal(false);
+  readonly zoomPlate = output<GuildSpecies>();
 
+  readonly autoRotate = signal(false);
+  readonly draggingUid = signal<string | null>(null);
   private readonly hoverYardPos = signal<{ x: number; y: number } | null>(null);
 
-  readonly hoverFeedback = computed(() => {
+  readonly selectedSpec = computed(() => {
+    const plant = this.planner.selectedPlant();
+    if (!plant) return null;
+    const spec = SPECIES_BY_ID[plant.speciesId];
+    return spec ? { plant, spec } : null;
+  });
+
+  readonly activeFeedback = computed(() => {
+    // 1. Live feedback while dragging a selected plant in 3D
+    const dragId = this.draggingUid();
+    if (dragId) {
+      const p = this.planner.plants().find((item) => item.uid === dragId);
+      if (p) {
+        return this.planner.evaluatePlacement(p.speciesId, p.x, p.y, p.uid);
+      }
+    }
+    // 2. Live feedback while hovering in Placing mode
     const brushId = this.planner.activeBrushSpeciesId();
     const pos = this.hoverYardPos();
-    if (!brushId || !pos) return null;
-    return this.planner.evaluatePlacement(brushId, pos.x, pos.y);
+    if (brushId && pos) {
+      return this.planner.evaluatePlacement(brushId, pos.x, pos.y);
+    }
+    return null;
   });
 
   @ViewChild('viewport', { static: true }) viewportRef!: ElementRef<HTMLDivElement>;
@@ -219,7 +287,6 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
 
   constructor() {
     effect(() => {
-      // Track reactive signals
       const plants = this.planner.plants();
       const showSynergies = this.planner.showSynergies();
       const showShade = this.planner.showShade();
@@ -241,7 +308,7 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
     effect(() => {
       const brushId = this.planner.activeBrushSpeciesId();
       const pos = this.hoverYardPos();
-      const fb = this.hoverFeedback();
+      const fb = this.activeFeedback();
       if (this.initialized) {
         this.updateGhostPreview(brushId, pos, fb?.status ?? 'ok');
       }
@@ -292,20 +359,39 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
 
   onPointerDown(event: PointerEvent): void {
     this.pointerDownPos = { x: event.clientX, y: event.clientY };
+
+    // If not in placing mode and user grabs the currently selected plant, start dragging it directly!
+    if (!this.planner.activeBrushSpeciesId() && this.planner.selectedPlantUid()) {
+      const hitUid = this.raycastPlantCard(event);
+      if (hitUid && hitUid === this.planner.selectedPlantUid()) {
+        this.draggingUid.set(hitUid);
+        this.controls.enabled = false;
+        this.autoRotate.set(false);
+        (event.currentTarget as HTMLElement)?.setPointerCapture?.(event.pointerId);
+      }
+    }
   }
 
   onPointerMove(event: PointerEvent): void {
     if (!this.initialized) return;
+
+    // Active 3D plant drag
+    const dragId = this.draggingUid();
+    if (dragId) {
+      const hit = this.raycastGround(event);
+      if (hit) {
+        this.planner.movePlant(dragId, hit.x, hit.y);
+      }
+      return;
+    }
+
+    // Placing mode hover preview
     if (!this.planner.activeBrushSpeciesId()) {
       if (this.hoverYardPos() !== null) this.hoverYardPos.set(null);
       return;
     }
     const hit = this.raycastGround(event);
-    if (hit) {
-      this.hoverYardPos.set(hit);
-    } else {
-      this.hoverYardPos.set(null);
-    }
+    this.hoverYardPos.set(hit);
   }
 
   onPointerLeave(): void {
@@ -314,35 +400,35 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
 
   onPointerUp(event: PointerEvent): void {
     if (!this.initialized) return;
+
+    // Finish 3D plant drag
+    if (this.draggingUid()) {
+      this.draggingUid.set(null);
+      this.controls.enabled = true;
+      return;
+    }
+
     // Ignore drag-to-orbit gestures
     const moved = Math.hypot(
       event.clientX - this.pointerDownPos.x,
       event.clientY - this.pointerDownPos.y
     );
-    if (moved > 6) return;
+    if (moved > 7) return;
 
     const brushId = this.planner.activeBrushSpeciesId();
     if (brushId) {
       const hit = this.raycastGround(event);
       if (hit) {
-        this.planner.placePlant(brushId, hit.x, hit.y);
+        // Hold Shift to stamp multiples; default exits placing mode right away
+        this.planner.placePlant(brushId, hit.x, hit.y, event.shiftKey);
+        this.hoverYardPos.set(null);
       }
       return;
     }
 
-    // Select / Inspect mode: check if user clicked a watercolor plant cutout
-    this.updatePointerNdc(event);
-    this.raycaster.setFromCamera(this.pointerNdc, this.camera);
-    const cards = this.billboards.map((b) => b.card);
-    const hits = this.raycaster.intersectObjects(cards, false);
-    if (hits.length > 0) {
-      const uid = hits[0].object.userData['uid'] as string | undefined;
-      if (uid) {
-        this.planner.selectedPlantUid.set(uid);
-        return;
-      }
-    }
-    this.planner.selectedPlantUid.set(null);
+    // Select / Inspect mode: tap a watercolor plant cutout
+    const hitUid = this.raycastPlantCard(event);
+    this.planner.selectedPlantUid.set(hitUid);
   }
 
   private initThree(): void {
@@ -363,7 +449,6 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     container.appendChild(this.renderer.domElement);
 
-    // Warm botanical daylight lighting
     const hemi = new THREE.HemisphereLight(0xfffdf5, 0x7c8c6e, 1.05);
     this.scene.add(hemi);
 
@@ -381,9 +466,13 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
     this.controls.target.set(0, 0.65, 0);
     this.controls.minDistance = 4.2;
     this.controls.maxDistance = 18;
-    this.controls.maxPolarAngle = Math.PI / 2 - 0.04; // stay above soil horizon
+    this.controls.maxPolarAngle = Math.PI / 2 - 0.04;
     this.controls.minPolarAngle = 0.08;
     this.controls.autoRotateSpeed = 0.75;
+    this.controls.touches = {
+      ONE: THREE.TOUCH.ROTATE,
+      TWO: THREE.TOUCH.DOLLY_PAN,
+    };
     this.controls.update();
 
     this.resizeObserver = new ResizeObserver(() => {
@@ -401,7 +490,6 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
   private buildTurntablePedestal(): void {
     const radius = 5.65;
 
-    // Meadow watercolor top disc with subtle concentric rings & compass markings
     const meadowTex = this.createMeadowTexture();
     const topGeo = new THREE.CircleGeometry(radius, 72);
     const topMat = new THREE.MeshStandardMaterial({
@@ -415,7 +503,6 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
     this.scene.add(topDisc);
     this.groundHitMesh = topDisc;
 
-    // Layer 1: Dark humus topsoil band
     const humus = new THREE.Mesh(
       new THREE.CylinderGeometry(radius, radius * 0.995, 0.28, 72, 1, false),
       new THREE.MeshStandardMaterial({ color: 0x5c4433, roughness: 0.95 })
@@ -423,7 +510,6 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
     humus.position.y = -0.145;
     this.scene.add(humus);
 
-    // Layer 2: Warm ochre clay subsoil band
     const subsoil = new THREE.Mesh(
       new THREE.CylinderGeometry(radius * 0.995, radius * 0.97, 0.48, 72, 1, false),
       new THREE.MeshStandardMaterial({ color: 0x8f6949, roughness: 0.95 })
@@ -431,7 +517,6 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
     subsoil.position.y = -0.52;
     this.scene.add(subsoil);
 
-    // Layer 3: Pale limestone plinth base
     const stone = new THREE.Mesh(
       new THREE.CylinderGeometry(radius * 0.97, radius * 0.94, 0.22, 72, 1, false),
       new THREE.MeshStandardMaterial({ color: 0xa4a99f, roughness: 0.9 })
@@ -439,7 +524,6 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
     stone.position.y = -0.87;
     this.scene.add(stone);
 
-    // Subtle wooden rim trim around the meadow lip
     const rim = new THREE.Mesh(
       new THREE.TorusGeometry(radius, 0.045, 12, 72),
       new THREE.MeshStandardMaterial({ color: 0x7a8f6a, roughness: 0.85 })
@@ -448,7 +532,6 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
     rim.position.y = 0.01;
     this.scene.add(rim);
 
-    // Soft floating drop shadow under the turntable
     const shadowDisc = new THREE.Mesh(
       new THREE.CircleGeometry(radius * 1.06, 64),
       new THREE.MeshBasicMaterial({
@@ -471,7 +554,6 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
     const cx = size / 2;
     const cy = size / 2;
 
-    // Soft radial watercolor sage meadow wash
     const grad = ctx.createRadialGradient(cx, cy, 40, cx, cy, size * 0.5);
     grad.addColorStop(0, '#e3edd6');
     grad.addColorStop(0.55, '#d7e5c8');
@@ -479,7 +561,6 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, size, size);
 
-    // Subtle organic watercolor blotches
     for (let i = 0; i < 42; i++) {
       const ang = (i * 2.399) % (Math.PI * 2);
       const dist = ((i * 97) % 420) + 20;
@@ -495,7 +576,6 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
       ctx.fill();
     }
 
-    // Concentric meter guide circles (1m, 2m, 3m, 4m, 5m)
     const pxPerMeter = size / (5.65 * 2);
     ctx.strokeStyle = 'rgba(72, 102, 74, 0.16)';
     ctx.lineWidth = 1.5;
@@ -507,7 +587,6 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
     }
     ctx.setLineDash([]);
 
-    // Faint cardinal axes
     ctx.strokeStyle = 'rgba(72, 102, 74, 0.14)';
     ctx.beginPath();
     ctx.moveTo(cx, 36);
@@ -516,7 +595,6 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
     ctx.lineTo(size - 36, cy);
     ctx.stroke();
 
-    // Cardinal compass labels
     ctx.fillStyle = 'rgba(34, 68, 48, 0.55)';
     ctx.font = 'bold 28px monospace';
     ctx.textAlign = 'center';
@@ -547,14 +625,12 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
       plantByUid.set(p.uid, p);
     }
 
-    // 1. Ecological Rings, Northward Shade & Underground Root Tendrils
     for (const p of plants) {
       const spec = SPECIES_BY_ID[p.speciesId];
       if (!spec) continue;
       const wx = p.x - this.halfW;
       const wz = p.y - this.halfH;
 
-      // Canopy & sub-canopy drip-line sweet spot ring + trunk keep-clear collar
       if (spec.layer <= 2) {
         const dripRing = new THREE.Mesh(
           new THREE.RingGeometry(spec.radiusMeters * 0.78, spec.radiusMeters * 1.18, 56),
@@ -584,7 +660,6 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
         dripOutline.position.set(wx, 0.015, wz);
         this.dynamicGroup.add(dripOutline);
 
-        // 0.6m trunk keep-clear collar
         const trunkCollar = new THREE.Mesh(
           new THREE.RingGeometry(0.56, 0.61, 40),
           new THREE.MeshBasicMaterial({
@@ -599,11 +674,9 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
         trunkCollar.position.set(wx, 0.016, wz);
         this.dynamicGroup.add(trunkCollar);
 
-        // Subtle underground root tendrils visible along cutaway edges
         this.addUndergroundRoots(wx, wz, spec.radiusMeters);
       }
 
-      // Northward shade shadow on the turntable
       if (showShade && spec.castsShade) {
         const shadeGeo = new THREE.CircleGeometry(spec.radiusMeters * 0.95, 40);
         const shadeMat = new THREE.MeshBasicMaterial({
@@ -620,7 +693,6 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
       }
     }
 
-    // 2. Upright 2.5D Watercolor Botanical Cutouts
     for (const p of plants) {
       const spec = SPECIES_BY_ID[p.speciesId];
       if (!spec) continue;
@@ -632,7 +704,6 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
       const group = new THREE.Group();
       group.position.set(wx, 0, wz);
 
-      // Soft ground contact shadow
       const contactShadow = new THREE.Mesh(
         new THREE.CircleGeometry(Math.max(0.28, height * 0.24), 28),
         new THREE.MeshBasicMaterial({
@@ -646,7 +717,6 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
       contactShadow.position.y = 0.009;
       group.add(contactShadow);
 
-      // Selection ring if selected
       if (isSelected) {
         const selRing = new THREE.Mesh(
           new THREE.RingGeometry(Math.max(0.32, height * 0.26), Math.max(0.42, height * 0.31), 36),
@@ -663,7 +733,6 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
         group.add(selRing);
       }
 
-      // Upright watercolor cutout card
       const tex = this.getSpeciesTexture(spec.id);
       const cardMat = new THREE.MeshBasicMaterial({
         map: tex,
@@ -677,7 +746,6 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
       card.userData['uid'] = p.uid;
       group.add(card);
 
-      // Always-on-top botanical name pill
       const label = this.createLabelSprite(spec.name, isSelected);
       label.position.y = height + 0.26;
       group.add(label);
@@ -686,7 +754,6 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
       this.billboards.push({ uid: p.uid, group, card, label, worldX: wx, worldZ: wz });
     }
 
-    // 3. 3D Glowing Synergy & Warning Arcs
     if (showSynergies) {
       const drawnPairs = new Set<string>();
       for (const link of links) {
@@ -867,6 +934,17 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
     return sprite;
   }
 
+  private raycastPlantCard(event: PointerEvent): string | null {
+    this.updatePointerNdc(event);
+    this.raycaster.setFromCamera(this.pointerNdc, this.camera);
+    const cards = this.billboards.map((b) => b.card);
+    const hits = this.raycaster.intersectObjects(cards, false);
+    if (hits.length > 0) {
+      return (hits[0].object.userData['uid'] as string) ?? null;
+    }
+    return null;
+  }
+
   private raycastGround(event: PointerEvent): { x: number; y: number } | null {
     this.updatePointerNdc(event);
     this.raycaster.setFromCamera(this.pointerNdc, this.camera);
@@ -896,7 +974,6 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
         if (Array.isArray(mat)) {
           mat.forEach((m) => m.dispose());
         } else if (mat) {
-          // Do not dispose shared species textures; only dispose sprite canvas textures
           if (obj instanceof THREE.Sprite && (mat as THREE.SpriteMaterial).map) {
             (mat as THREE.SpriteMaterial).map?.dispose();
           }
@@ -910,7 +987,6 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
     this.animFrameId = requestAnimationFrame(this.animate);
     this.controls.update();
 
-    // Smooth Y-axis cylindrical billboarding so watercolor cutouts stay upright and face camera
     const camX = this.camera.position.x;
     const camZ = this.camera.position.z;
     for (const b of this.billboards) {

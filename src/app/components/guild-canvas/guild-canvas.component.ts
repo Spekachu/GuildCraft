@@ -635,7 +635,10 @@ export class GuildCanvasComponent {
     const brush = this.planner.activeBrushSpeciesId();
     if (!brush) return;
     const { x, y } = this.clientToMeters(event);
-    this.planner.placePlant(brush, x, y);
+    this.planner.placePlant(brush, x, y, event.shiftKey);
+    if (!event.shiftKey) {
+      this.hoverPos.set(null);
+    }
   }
 
   private clientToMeters(event: MouseEvent): { x: number; y: number } {

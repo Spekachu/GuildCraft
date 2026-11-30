@@ -400,12 +400,15 @@ export class GuildPlannerService {
     return `g_${Date.now()}_${this.uidCounter++}`;
   }
 
-  placePlant(speciesId: string, x: number, y: number): void {
+  placePlant(speciesId: string, x: number, y: number, keepBrush = false): void {
     const clampedX = Math.max(0.5, Math.min(this.yardWidth - 0.5, Number(x.toFixed(2))));
     const clampedY = Math.max(0.5, Math.min(this.yardHeight - 0.5, Number(y.toFixed(2))));
     const uid = this.nextUid();
     this.plants.update((list) => [...list, { uid, speciesId, x: clampedX, y: clampedY }]);
     this.selectedPlantUid.set(uid);
+    if (!keepBrush) {
+      this.activeBrushSpeciesId.set(null);
+    }
     this.persist();
   }
 

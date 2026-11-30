@@ -12,37 +12,26 @@ import { GuildAnalyticsComponent } from './components/guild-analytics/guild-anal
   imports: [CommonModule, GuildCanvasComponent, GuildTurntable3dComponent, GuildAnalyticsComponent],
   template: `
     <div class="min-h-screen flex flex-col">
-      <!-- Top Studio Header -->
-      <header class="bg-white/90 backdrop-blur-md border-b border-[#dce4de] sticky top-0 z-30">
-        <div class="max-w-[1600px] mx-auto px-5 sm:px-8 py-3 flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <p class="font-mono text-[10px] uppercase tracking-[0.2em] text-[#1b6b43] font-semibold">
-              Permaculture Yard &amp; Food Forest Planner
-            </p>
-            <h1 class="font-display text-xl sm:text-2xl font-extrabold tracking-tight text-[#14261c] leading-none mt-0.5">
-              GuildCraft
-            </h1>
-          </div>
+      <!-- Sleek Studio Header (compact on mobile, single-row on desktop) -->
+      <header class="bg-white/92 backdrop-blur-md border-b border-[#dce4de] sticky top-0 z-30">
+        <div class="max-w-[1600px] mx-auto px-3.5 sm:px-6 lg:px-8 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
+          <!-- Brand + 3D/2D Mode Switcher -->
+          <div class="flex items-center gap-3">
+            <div>
+              <p class="hidden sm:block font-mono text-[9px] uppercase tracking-[0.2em] text-[#1b6b43] font-semibold leading-none">
+                Permaculture Guild Planner
+              </p>
+              <h1 class="font-display text-lg sm:text-xl font-extrabold tracking-tight text-[#14261c] leading-tight">
+                GuildCraft
+              </h1>
+            </div>
 
-          <div class="flex flex-wrap items-center gap-2">
-            <!-- 2D Blueprint / 3D Turntable Mode Switcher -->
+            <!-- 3D Turntable / 2D Blueprint Toggle -->
             <div class="inline-flex rounded-xl bg-[#eaf2ec] p-0.5 border border-[#c8dacd]">
               <button
                 type="button"
-                (click)="viewMode.set('2d')"
-                class="px-3 py-1 rounded-lg text-xs font-semibold transition-all"
-                [class]="
-                  viewMode() === '2d'
-                    ? 'bg-[#14261c] text-white shadow-sm'
-                    : 'text-[#1e3a2b] hover:bg-white/70'
-                "
-              >
-                2D Blueprint
-              </button>
-              <button
-                type="button"
                 (click)="viewMode.set('3d')"
-                class="px-3 py-1 rounded-lg text-xs font-semibold transition-all"
+                class="px-2.5 sm:px-3 py-1 rounded-lg text-xs font-semibold transition-all"
                 [class]="
                   viewMode() === '3d'
                     ? 'bg-[#1b6b43] text-white shadow-sm'
@@ -51,40 +40,53 @@ import { GuildAnalyticsComponent } from './components/guild-analytics/guild-anal
               >
                 3D Turntable
               </button>
+              <button
+                type="button"
+                (click)="viewMode.set('2d')"
+                class="px-2.5 sm:px-3 py-1 rounded-lg text-xs font-semibold transition-all"
+                [class]="
+                  viewMode() === '2d'
+                    ? 'bg-[#14261c] text-white shadow-sm'
+                    : 'text-[#1e3a2b] hover:bg-white/70'
+                "
+              >
+                2D Map
+              </button>
             </div>
+          </div>
 
-            <!-- Climate Zone Picker -->
+          <!-- Right Controls: Climate, Presets, Export -->
+          <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
             <select
               aria-label="Climate zone"
               [value]="planner.climate()"
               (change)="onClimateChange($event)"
-              class="px-3 py-1.5 rounded-xl text-xs font-medium bg-[#f4f7f5] border border-[#d6e0d9] text-[#14261c] focus:outline-none focus:border-[#1b6b43]"
+              class="px-2.5 py-1.5 rounded-xl text-xs font-medium bg-[#f4f7f5] border border-[#d6e0d9] text-[#14261c] focus:outline-none focus:border-[#1b6b43]"
             >
               @for (z of climateZones; track z) {
                 <option [value]="z">{{ climateMeta[z].label }} ({{ climateMeta[z].zone }})</option>
               }
             </select>
 
-            <!-- Starter Presets -->
             <div class="inline-flex rounded-xl bg-[#f1f5f2] p-0.5 border border-[#dce4de]">
               <button
                 type="button"
                 (click)="planner.loadPreset('apple_guild')"
-                class="px-2.5 py-1 rounded-lg text-xs font-medium text-[#1e3a2b] hover:bg-white transition-colors"
+                class="px-2 sm:px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-medium text-[#1e3a2b] hover:bg-white transition-colors"
               >
-                Apple Guild
+                Apple
               </button>
               <button
                 type="button"
                 (click)="planner.loadPreset('woodland_edge')"
-                class="px-2.5 py-1 rounded-lg text-xs font-medium text-[#1e3a2b] hover:bg-white transition-colors"
+                class="px-2 sm:px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-medium text-[#1e3a2b] hover:bg-white transition-colors"
               >
-                Woodland Edge
+                Woodland
               </button>
               <button
                 type="button"
                 (click)="planner.loadPreset('blank')"
-                class="px-2.5 py-1 rounded-lg text-xs font-medium text-[#6b3434] hover:bg-white transition-colors"
+                class="px-2 sm:px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-medium text-[#6b3434] hover:bg-white transition-colors"
               >
                 Clear
               </button>
@@ -93,28 +95,86 @@ import { GuildAnalyticsComponent } from './components/guild-analytics/guild-anal
             <button
               type="button"
               (click)="copyPlan()"
-              class="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-[#14261c] text-white hover:bg-[#1f3b2b] transition-colors"
+              class="hidden sm:inline-flex px-3 py-1.5 rounded-xl text-xs font-semibold bg-[#14261c] text-white hover:bg-[#1f3b2b] transition-colors"
             >
-              {{ copied() ? '✓ Plan Copied' : 'Export JSON' }}
+              {{ copied() ? '✓ Copied' : 'Export JSON' }}
             </button>
           </div>
         </div>
       </header>
 
-      <!-- 3-Column Studio Workspace -->
-      <main class="flex-1 max-w-[1600px] w-full mx-auto px-5 sm:px-8 py-6">
-        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          <!-- Left: Plant Species Palette with Vintage Botanical Plates -->
-          <aside class="lg:col-span-3 studio-panel p-4 space-y-3">
-            <div class="flex items-center justify-between gap-2">
-              <div>
-                <p class="font-mono text-[10px] uppercase tracking-wider text-[#1b6b43] font-semibold">
-                  Tools &amp; Plant Palette
-                </p>
-                <p class="text-xs text-[#56695d] mt-0.5">
-                  Click a plant to start placing, or switch back to Select / Move.
-                </p>
+      <!-- Responsive Studio Workspace (Stage-First on Mobile, 3-Column on Desktop) -->
+      <main class="flex-1 max-w-[1600px] w-full mx-auto px-3 sm:px-6 lg:px-8 py-3.5 sm:py-6">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 items-start">
+          <!-- Center Stage (renders FIRST on mobile so 3D Turntable is immediately visible!) -->
+          <section class="order-1 lg:order-2 lg:col-span-6 space-y-3">
+            @if (viewMode() === '3d') {
+              <app-guild-turntable-3d (zoomPlate)="lightboxSpecies.set($event)" />
+            } @else {
+              <app-guild-canvas />
+            }
+
+            <!-- Mobile-Only Horizontal Swipeable Plant Tray right below the Stage -->
+            <div class="lg:hidden studio-panel p-3 space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <span class="font-mono text-[10px] uppercase tracking-wider text-[#1b6b43] font-semibold">
+                  Tap a Plant to Place
+                </span>
+                @if (planner.activeBrushSpeciesId()) {
+                  <button
+                    type="button"
+                    (click)="planner.activeBrushSpeciesId.set(null)"
+                    class="px-2 py-0.5 rounded-md bg-[#14261c] text-white text-[11px] font-semibold"
+                  >
+                    Done Placing
+                  </button>
+                } @else {
+                  <span class="text-[11px] text-[#56695d]">Swipe →</span>
+                }
               </div>
+
+              <div class="flex gap-2 overflow-x-auto pb-1 snap-x">
+                @for (spec of planner.availableSpecies(); track spec.id) {
+                  @let active = planner.activeBrushSpeciesId() === spec.id;
+                  <button
+                    type="button"
+                    (click)="planner.activeBrushSpeciesId.set(active ? null : spec.id)"
+                    class="snap-start shrink-0 w-24 p-1.5 rounded-xl border transition-all flex flex-col items-center text-center gap-1"
+                    [class]="
+                      active
+                        ? 'bg-[#eaf5ee] border-[#1b6b43] ring-1 ring-[#1b6b43]'
+                        : 'bg-white border-[#e4ebe6]'
+                    "
+                  >
+                    <div class="w-12 h-12 rounded-lg bg-[#f5efe2] border border-[#e4dac5] p-0.5 flex items-center justify-center overflow-hidden">
+                      <img
+                        [src]="'assets/side/' + spec.id + '.png'"
+                        [alt]="spec.name"
+                        loading="lazy"
+                        class="w-full h-full object-contain"
+                      />
+                    </div>
+                    <span class="font-display font-bold text-[11px] text-[#14261c] leading-tight line-clamp-1 w-full">
+                      {{ spec.name }}
+                    </span>
+                    <span class="font-mono text-[9px] text-[#56695d]">
+                      L{{ spec.layer }}
+                    </span>
+                  </button>
+                }
+              </div>
+            </div>
+          </section>
+
+          <!-- Desktop Left Sidebar: Full Plant Species Palette -->
+          <aside class="hidden lg:block lg:order-1 lg:col-span-3 studio-panel p-4 space-y-3">
+            <div>
+              <p class="font-mono text-[10px] uppercase tracking-wider text-[#1b6b43] font-semibold">
+                Tools &amp; Plant Palette
+              </p>
+              <p class="text-xs text-[#56695d] mt-0.5">
+                Pick a plant to place once (hold Shift for multiples), then drag or orbit freely.
+              </p>
             </div>
 
             <button
@@ -127,7 +187,7 @@ import { GuildAnalyticsComponent } from './components/guild-analytics/guild-anal
                   : 'bg-[#f4f7f5] text-[#14261c] border-[#dce4de] hover:bg-white'
               "
             >
-              <span>↖ {{ viewMode() === '3d' ? 'Orbit / Inspect Plants' : 'Select / Move Plants' }}</span>
+              <span>↖ {{ viewMode() === '3d' ? 'Orbit / Move Plants' : 'Select / Move Plants' }}</span>
               <span class="font-mono text-[10px] opacity-80">Esc</span>
             </button>
 
@@ -170,26 +230,17 @@ import { GuildAnalyticsComponent } from './components/guild-analytics/guild-anal
             </div>
           </aside>
 
-          <!-- Center: 2D Spatial Yard Canvas or 3D Watercolor Turntable -->
-          <section class="lg:col-span-6">
-            @if (viewMode() === '3d') {
-              <app-guild-turntable-3d />
-            } @else {
-              <app-guild-canvas />
-            }
-          </section>
-
           <!-- Right: Live Ecological Analytics & Harvest Calendar -->
-          <aside class="lg:col-span-3">
+          <aside class="order-2 lg:order-3 lg:col-span-3">
             <app-guild-analytics (zoomPlate)="lightboxSpecies.set($event)" />
           </aside>
         </div>
       </main>
 
-      <footer class="border-t border-[#dce4de] bg-white/70 py-5 mt-6">
-        <div class="max-w-[1600px] mx-auto px-5 sm:px-8 flex flex-wrap items-center justify-between gap-2 text-xs text-[#56695d]">
+      <footer class="border-t border-[#dce4de] bg-white/70 py-4 mt-4">
+        <div class="max-w-[1600px] mx-auto px-4 sm:px-8 flex flex-wrap items-center justify-between gap-2 text-xs text-[#56695d]">
           <span>
-            GuildCraft · Layouts auto-save locally. Vintage botanical plates: Public Domain via Wikimedia Commons (Thomé, Sturm, Köhler).
+            GuildCraft · Auto-saved locally. Vintage botanical plates: Public Domain via Wikimedia Commons.
           </span>
           <a href="https://spekachu.github.io/" class="font-mono text-[#1b6b43] hover:underline">
             Built by Spencer Johnson →
