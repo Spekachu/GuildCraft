@@ -1,9 +1,10 @@
-import { Component, computed, inject } from '@angular/core';
+import { Component, computed, inject, output } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { GuildPlannerService } from '../../services/guild-planner.service';
 import {
   EcoFunction,
   FUNCTION_META,
+  GuildSpecies,
   MONTH_LABELS,
   SPECIES_BY_ID,
 } from '../../data/guild-species';
@@ -18,24 +19,41 @@ import {
       @if (planner.selectedPlant(); as sel) {
         @let spec = speciesMap[sel.speciesId];
         @if (spec) {
-          <div class="studio-panel p-4 flex items-start justify-between gap-3 border-l-4" [style.borderLeftColor]="spec.color">
-            <div>
-              <div class="font-mono text-[10px] uppercase tracking-wider text-[#56695d]">
-                Selected · L{{ spec.layer }} {{ spec.layerLabel }}
-              </div>
-              <h3 class="font-display font-bold text-base text-[#14261c]">{{ spec.name }}</h3>
-              <p class="text-xs text-[#4b5f53] mt-0.5">{{ spec.shortNote }}</p>
-              <p class="font-mono text-[11px] text-[#56695d] mt-1.5">
-                Position: {{ sel.x }}m E · {{ sel.y }}m S · Spread Ø {{ (spec.radiusMeters * 2).toFixed(1) }}m
-              </p>
-            </div>
+          <div class="studio-panel overflow-hidden border-l-4" [style.borderLeftColor]="spec.color">
             <button
               type="button"
-              (click)="planner.removePlant(sel.uid)"
-              class="shrink-0 px-2.5 py-1 rounded-lg bg-[#fceaea] text-[#9b2626] hover:bg-[#f7d8d8] text-xs font-semibold transition-colors"
+              (click)="zoomPlate.emit(spec)"
+              class="group relative w-full bg-[#f5efe2] border-b border-[#e4dac5] p-3 flex items-center justify-center cursor-zoom-in"
+              [title]="'Click to enlarge botanical plate of ' + spec.name"
             >
-              Remove
+              <img
+                [src]="'assets/botanicals/' + spec.id + '.jpg'"
+                [alt]="'Botanical illustration of ' + spec.name"
+                class="max-h-40 w-auto object-contain mix-blend-multiply group-hover:scale-[1.03] transition-transform duration-200"
+              />
+              <span class="absolute bottom-2 right-2.5 font-mono text-[10px] px-2 py-0.5 rounded bg-white/90 text-[#3c4f42] border border-[#dce4de]">
+                Zoom
+              </span>
             </button>
+            <div class="p-4 flex items-start justify-between gap-3">
+              <div>
+                <div class="font-mono text-[10px] uppercase tracking-wider text-[#56695d]">
+                  Selected · L{{ spec.layer }} {{ spec.layerLabel }}
+                </div>
+                <h3 class="font-display font-bold text-base text-[#14261c]">{{ spec.name }}</h3>
+                <p class="text-xs text-[#4b5f53] mt-0.5">{{ spec.shortNote }}</p>
+                <p class="font-mono text-[11px] text-[#56695d] mt-1.5">
+                  {{ sel.x }}m E · {{ sel.y }}m S · Spread Ø {{ (spec.radiusMeters * 2).toFixed(1) }}m
+                </p>
+              </div>
+              <button
+                type="button"
+                (click)="planner.removePlant(sel.uid)"
+                class="shrink-0 px-2.5 py-1 rounded-lg bg-[#fceaea] text-[#9b2626] hover:bg-[#f7d8d8] text-xs font-semibold transition-colors"
+              >
+                Remove
+              </button>
+            </div>
           </div>
         }
       }
@@ -149,6 +167,7 @@ import {
 })
 export class GuildAnalyticsComponent {
   readonly planner = inject(GuildPlannerService);
+  readonly zoomPlate = output<GuildSpecies>();
   readonly speciesMap = SPECIES_BY_ID;
   readonly fnMeta = FUNCTION_META;
   readonly monthLabels = MONTH_LABELS;

@@ -123,38 +123,55 @@ const SCALE = 80; // 80px per meter -> 10m x 8m = 800 x 640
           @for (p of sortedPlants(); track p.uid) {
             @let spec = speciesMap[p.speciesId];
             @let isSelected = planner.selectedPlantUid() === p.uid;
+            @let badgeR = spec && spec.layer <= 2 ? 26 : 19;
             @if (spec) {
               <g
                 class="cursor-grab active:cursor-grabbing"
                 (pointerdown)="onPlantPointerDown($event, p)"
                 (click)="$event.stopPropagation(); planner.selectedPlantUid.set(p.uid)"
               >
+                <defs>
+                  <clipPath [attr.id]="'clip-' + p.uid">
+                    <circle [attr.cx]="p.x * scale" [attr.cy]="p.y * scale" [attr.r]="badgeR - 2" />
+                  </clipPath>
+                </defs>
+
                 <!-- Mature Canopy / Spread Footprint -->
                 <circle
                   [attr.cx]="p.x * scale"
                   [attr.cy]="p.y * scale"
                   [attr.r]="spec.radiusMeters * scale"
                   [attr.fill]="spec.color"
-                  [attr.fill-opacity]="spec.layer <= 2 ? 0.2 : 0.32"
+                  [attr.fill-opacity]="spec.layer <= 2 ? 0.16 : 0.24"
                   [attr.stroke]="isSelected ? '#14261c' : spec.color"
                   [attr.stroke-width]="isSelected ? 2.8 : 1.6"
                   [attr.stroke-dasharray]="spec.layer === 5 ? '4 3' : 'none'"
                 />
 
-                <!-- Plant Core Stem Dot -->
+                <!-- Botanical Plate Medallion -->
                 <circle
                   [attr.cx]="p.x * scale"
                   [attr.cy]="p.y * scale"
-                  [attr.r]="spec.layer <= 2 ? 9 : 6"
-                  [attr.fill]="spec.color"
-                  stroke="#ffffff"
-                  stroke-width="2"
+                  [attr.r]="badgeR"
+                  fill="#f7f2e7"
+                  [attr.stroke]="isSelected ? '#14261c' : spec.color"
+                  [attr.stroke-width]="isSelected ? 3 : 2"
+                />
+                <image
+                  [attr.href]="'assets/botanicals/' + spec.id + '.jpg'"
+                  [attr.x]="p.x * scale - badgeR"
+                  [attr.y]="p.y * scale - badgeR"
+                  [attr.width]="badgeR * 2"
+                  [attr.height]="badgeR * 2"
+                  preserveAspectRatio="xMidYMid slice"
+                  [attr.clip-path]="'url(#clip-' + p.uid + ')'"
+                  pointer-events="none"
                 />
 
                 <!-- Plant Label -->
                 <text
                   [attr.x]="p.x * scale"
-                  [attr.y]="p.y * scale + (spec.layer <= 2 ? 24 : 18)"
+                  [attr.y]="p.y * scale + badgeR + 14"
                   text-anchor="middle"
                   fill="#14261c"
                   font-size="11"
