@@ -181,11 +181,13 @@ const SCALE = 80; // 80px per meter -> 10m x 8m = 800 x 640
             @let rPx = (spec ? spec.radiusMeters : 0.7) * scale;
             @if (spec) {
               <g
-                class="cursor-grab active:cursor-grabbing"
-                (pointerenter)="hoveredPlantUid.set(p.uid)"
-                (pointerleave)="hoveredPlantUid.set(null)"
+                [attr.pointer-events]="planner.activeBrushSpeciesId() ? 'none' : 'auto'"
+                [class.cursor-grab]="!planner.activeBrushSpeciesId()"
+                [class.active:cursor-grabbing]="!planner.activeBrushSpeciesId()"
+                (pointerenter)="onPlantPointerEnter(p.uid)"
+                (pointerleave)="onPlantPointerLeave(p.uid)"
                 (pointerdown)="onPlantPointerDown($event, p)"
-                (click)="$event.stopPropagation(); planner.selectedPlantUid.set(p.uid)"
+                (click)="onPlantClick($event, p.uid)"
               >
                 <!-- Selection / Warning / Hover Footprint Guide Ring -->
                 @if (isSelected || isHovered || hasWarning) {
@@ -330,6 +332,7 @@ export class GuildCanvasComponent {
   readonly scale = SCALE;
 
   private draggingUid = signal<string | null>(null);
+  private dragOffset = { x: 0, y: 0 };
   readonly hoveredPlantUid = signal<string | null>(null);
   private hoverPos = signal<{ x: number; y: number } | null>(null);
   private didDrag = false;
@@ -372,10 +375,10 @@ export class GuildCanvasComponent {
   });
 
   readonly hoverPreview = computed(() => {
-    if (this.draggingUid() || this.hoveredPlantUid()) return null;
-    const pos = this.hoverPos();
     const brushId = this.planner.activeBrushSpeciesId();
-    if (!pos || !brushId) return null;
+    if (!brushId || this.draggingUid()) return null;
+    const pos = this.hoverPos();
+    if (!pos) return null;
     const spec = SPECIES_BY_ID[brushId];
     if (!spec) return null;
     return {
@@ -387,10 +390,18 @@ export class GuildCanvasComponent {
   });
 
   readonly activeFeedback = computed(() => {
+    // In Placing mode, always show feedback for what we are about to place
+    if (this.planner.activeBrushSpeciesId()) {
+      return this.hoverPreview()?.eval ?? null;
+    }
     const dragId = this.draggingUid();
     if (dragId) {
       const p = this.planner.plants().find((x) => x.uid === dragId);
-      if (p) return this.planner.evaluatePlacement(p.speciesId, p.x, p.y, p.uid);
+      if (p) {
+        const ev = this.planner.evaluatePlacement(p.speciesId, p.x, p.y, p.uid);
+        const name = SPECIES_BY_ID[p.speciesId]?.name ?? p.speciesId;
+        return { ...ev, headline: `${name}: ${ev.headline}` };
+      }
     }
     const hovId = this.hoveredPlantUid();
     if (hovId) {
@@ -401,14 +412,35 @@ export class GuildCanvasComponent {
         return { ...ev, headline: `${name}: ${ev.headline}` };
       }
     }
-    return this.hoverPreview()?.eval ?? null;
+    return null;
   });
 
+  onPlantPointerEnter(uid: string): void {
+    if (this.planner.activeBrushSpeciesId() || this.draggingUid()) return;
+    this.hoveredPlantUid.set(uid);
+  }
+
+  onPlantPointerLeave(uid: string): void {
+    if (this.hoveredPlantUid() === uid) {
+      this.hoveredPlantUid.set(null);
+    }
+  }
+
   onPlantPointerDown(event: PointerEvent, plant: PlacedPlant): void {
+    if (this.planner.activeBrushSpeciesId() || this.draggingUid()) return;
     event.stopPropagation();
+    const pos = this.clientToMeters(event);
+    this.dragOffset = { x: plant.x - pos.x, y: plant.y - pos.y };
     this.draggingUid.set(plant.uid);
+    this.hoveredPlantUid.set(null);
     this.didDrag = false;
     this.planner.selectedPlantUid.set(plant.uid);
+  }
+
+  onPlantClick(event: MouseEvent, uid: string): void {
+    if (this.planner.activeBrushSpeciesId()) return;
+    event.stopPropagation();
+    this.planner.selectedPlantUid.set(uid);
   }
 
   onPointerMove(event: PointerEvent): void {
@@ -416,7 +448,7 @@ export class GuildCanvasComponent {
     const uid = this.draggingUid();
     if (uid) {
       this.didDrag = true;
-      this.planner.movePlant(uid, x, y);
+      this.planner.movePlant(uid, x + this.dragOffset.x, y + this.dragOffset.y);
       return;
     }
     this.hoverPos.set({ x, y });
@@ -429,6 +461,7 @@ export class GuildCanvasComponent {
   onPointerLeave(): void {
     this.draggingUid.set(null);
     this.hoverPos.set(null);
+    this.hoveredPlantUid.set(null);
   }
 
   onCanvasClick(event: MouseEvent): void {
