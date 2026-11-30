@@ -18,7 +18,7 @@ const SCALE = 80; // 80px per meter -> 10m x 8m = 800 x 640
             10m × 8m Yard Plan
           </span>
           <span class="text-[#56695d] hidden sm:inline">
-            Click grid to place selected plant · Drag any plant to reposition
+            Hover to check placement · Click to plant · Drag to move
           </span>
         </div>
 
@@ -50,6 +50,29 @@ const SCALE = 80; // 80px per meter -> 10m x 8m = 800 x 640
         </div>
       </div>
 
+      <!-- Live Hover / Drag Status Strip (Always crystal clear) -->
+      <div
+        class="px-4 py-2 border-b text-xs font-medium flex items-center justify-between gap-2 transition-colors"
+        [class]="
+          activeFeedback()?.status === 'great'
+            ? 'bg-[#e6f6ec] border-[#b7e2c7] text-[#14532d]'
+            : activeFeedback()?.status === 'warning'
+            ? 'bg-[#fdecec] border-[#f3c2c2] text-[#8a2323]'
+            : 'bg-[#f4f7f4] border-[#e5ebe6] text-[#45594d]'
+        "
+      >
+        <span>
+          @if (activeFeedback(); as fb) {
+            {{ fb.headline }}
+          } @else {
+            Select a plant on the left and move over the yard to preview synergies &amp; shade.
+          }
+        </span>
+        <span class="font-mono text-[10px] opacity-75 shrink-0">
+          1 square = 1m × 1m
+        </span>
+      </div>
+
       <!-- Interactive 2D SVG Architectural Canvas -->
       <div class="relative bg-[#eff4ee] select-none touch-none">
         <svg
@@ -58,7 +81,7 @@ const SCALE = 80; // 80px per meter -> 10m x 8m = 800 x 640
           class="w-full h-auto block cursor-crosshair"
           (pointermove)="onPointerMove($event)"
           (pointerup)="onPointerUp()"
-          (pointerleave)="onPointerUp()"
+          (pointerleave)="onPointerLeave()"
           (click)="onCanvasClick($event)"
         >
           <defs>
@@ -95,7 +118,7 @@ const SCALE = 80; // 80px per meter -> 10m x 8m = 800 x 640
                   [attr.rx]="spec.radiusMeters * scale * 0.96"
                   [attr.ry]="spec.radiusMeters * scale * 0.85"
                   fill="#29485e"
-                  opacity="0.13"
+                  opacity="0.14"
                   pointer-events="none"
                 />
               }
@@ -111,7 +134,7 @@ const SCALE = 80; // 80px per meter -> 10m x 8m = 800 x 640
                 [attr.x2]="link.x2"
                 [attr.y2]="link.y2"
                 [attr.stroke]="link.kind === 'synergy' ? '#1b8a54' : '#d64545'"
-                [attr.stroke-width]="link.kind === 'warning' ? 2.5 : 1.8"
+                [attr.stroke-width]="link.kind === 'warning' ? 2.6 : 1.8"
                 stroke-dasharray="6 5"
                 opacity="0.72"
                 pointer-events="none"
@@ -123,6 +146,7 @@ const SCALE = 80; // 80px per meter -> 10m x 8m = 800 x 640
           @for (p of sortedPlants(); track p.uid) {
             @let spec = speciesMap[p.speciesId];
             @let isSelected = planner.selectedPlantUid() === p.uid;
+            @let hasWarning = warningUids().has(p.uid);
             @let badgeR = spec && spec.layer <= 2 ? 26 : 19;
             @if (spec) {
               <g
@@ -141,10 +165,10 @@ const SCALE = 80; // 80px per meter -> 10m x 8m = 800 x 640
                   [attr.cx]="p.x * scale"
                   [attr.cy]="p.y * scale"
                   [attr.r]="spec.radiusMeters * scale"
-                  [attr.fill]="spec.color"
-                  [attr.fill-opacity]="spec.layer <= 2 ? 0.16 : 0.24"
-                  [attr.stroke]="isSelected ? '#14261c' : spec.color"
-                  [attr.stroke-width]="isSelected ? 2.8 : 1.6"
+                  [attr.fill]="hasWarning ? '#dc2626' : spec.color"
+                  [attr.fill-opacity]="hasWarning ? 0.16 : spec.layer <= 2 ? 0.15 : 0.22"
+                  [attr.stroke]="hasWarning ? '#dc2626' : isSelected ? '#14261c' : spec.color"
+                  [attr.stroke-width]="isSelected || hasWarning ? 2.6 : 1.5"
                   [attr.stroke-dasharray]="spec.layer === 5 ? '4 3' : 'none'"
                 />
 
@@ -154,8 +178,8 @@ const SCALE = 80; // 80px per meter -> 10m x 8m = 800 x 640
                   [attr.cy]="p.y * scale"
                   [attr.r]="badgeR"
                   fill="#f7f2e7"
-                  [attr.stroke]="isSelected ? '#14261c' : spec.color"
-                  [attr.stroke-width]="isSelected ? 3 : 2"
+                  [attr.stroke]="hasWarning ? '#dc2626' : isSelected ? '#14261c' : spec.color"
+                  [attr.stroke-width]="isSelected || hasWarning ? 3 : 2"
                 />
                 <image
                   [attr.href]="'assets/botanicals/' + spec.id + '.jpg'"
@@ -167,6 +191,29 @@ const SCALE = 80; // 80px per meter -> 10m x 8m = 800 x 640
                   [attr.clip-path]="'url(#clip-' + p.uid + ')'"
                   pointer-events="none"
                 />
+
+                <!-- Warning Badge if placed in bad shade -->
+                @if (hasWarning) {
+                  <circle
+                    [attr.cx]="p.x * scale + badgeR * 0.72"
+                    [attr.cy]="p.y * scale - badgeR * 0.72"
+                    r="9"
+                    fill="#dc2626"
+                    stroke="#ffffff"
+                    stroke-width="1.8"
+                  />
+                  <text
+                    [attr.x]="p.x * scale + badgeR * 0.72"
+                    [attr.y]="p.y * scale - badgeR * 0.72 + 4"
+                    text-anchor="middle"
+                    fill="#ffffff"
+                    font-size="11"
+                    font-weight="700"
+                    pointer-events="none"
+                  >
+                    !
+                  </text>
+                }
 
                 <!-- Plant Label -->
                 <text
@@ -184,6 +231,64 @@ const SCALE = 80; // 80px per meter -> 10m x 8m = 800 x 640
               </g>
             }
           }
+
+          <!-- Layer 4: Live Hover Ghost Preview (before clicking to plant!) -->
+          @if (hoverPreview(); as ghost) {
+            <g pointer-events="none">
+              <!-- Live preview synergy/warning lines to neighbors -->
+              @for (pl of ghost.eval.previewLinks; track $index) {
+                <line
+                  [attr.x1]="ghost.x * scale"
+                  [attr.y1]="ghost.y * scale"
+                  [attr.x2]="pl.x * scale"
+                  [attr.y2]="pl.y * scale"
+                  [attr.stroke]="pl.kind === 'synergy' ? '#16a34a' : '#dc2626'"
+                  stroke-width="2.6"
+                  stroke-dasharray="5 4"
+                />
+              }
+
+              <!-- Ghost canopy footprint ring -->
+              <circle
+                [attr.cx]="ghost.x * scale"
+                [attr.cy]="ghost.y * scale"
+                [attr.r]="ghost.spec.radiusMeters * scale"
+                [attr.fill]="
+                  ghost.eval.status === 'great'
+                    ? '#22c55e'
+                    : ghost.eval.status === 'warning'
+                    ? '#ef4444'
+                    : '#64748b'
+                "
+                fill-opacity="0.18"
+                [attr.stroke]="
+                  ghost.eval.status === 'great'
+                    ? '#16a34a'
+                    : ghost.eval.status === 'warning'
+                    ? '#dc2626'
+                    : '#475569'
+                "
+                stroke-width="2.5"
+                stroke-dasharray="6 4"
+              />
+
+              <!-- Center dot -->
+              <circle
+                [attr.cx]="ghost.x * scale"
+                [attr.cy]="ghost.y * scale"
+                r="6"
+                [attr.fill]="
+                  ghost.eval.status === 'great'
+                    ? '#16a34a'
+                    : ghost.eval.status === 'warning'
+                    ? '#dc2626'
+                    : '#475569'
+                "
+                stroke="#ffffff"
+                stroke-width="2"
+              />
+            </g>
+          }
         </svg>
       </div>
     </div>
@@ -196,9 +301,9 @@ export class GuildCanvasComponent {
   readonly scale = SCALE;
 
   private draggingUid = signal<string | null>(null);
+  private hoverPos = signal<{ x: number; y: number } | null>(null);
   private didDrag = false;
 
-  // Render larger canopies underneath smaller understory plants so smaller plants stay clickable
   readonly sortedPlants = computed(() =>
     [...this.planner.plants()].sort((a, b) => {
       const ra = SPECIES_BY_ID[a.speciesId]?.radiusMeters ?? 0;
@@ -206,6 +311,16 @@ export class GuildCanvasComponent {
       return rb - ra;
     })
   );
+
+  readonly warningUids = computed(() => {
+    const set = new Set<string>();
+    for (const l of this.planner.spatialLinks()) {
+      if (l.kind === 'warning') {
+        set.add(l.toUid);
+      }
+    }
+    return set;
+  });
 
   readonly renderedLinks = computed(() => {
     const byUid = new Map(this.planner.plants().map((p) => [p.uid, p]));
@@ -226,6 +341,30 @@ export class GuildCanvasComponent {
       .filter((x): x is NonNullable<typeof x> => x !== null);
   });
 
+  readonly hoverPreview = computed(() => {
+    if (this.draggingUid()) return null;
+    const pos = this.hoverPos();
+    const brushId = this.planner.activeBrushSpeciesId();
+    if (!pos || !brushId) return null;
+    const spec = SPECIES_BY_ID[brushId];
+    if (!spec) return null;
+    return {
+      x: pos.x,
+      y: pos.y,
+      spec,
+      eval: this.planner.evaluatePlacement(brushId, pos.x, pos.y),
+    };
+  });
+
+  readonly activeFeedback = computed(() => {
+    const dragId = this.draggingUid();
+    if (dragId) {
+      const p = this.planner.plants().find((x) => x.uid === dragId);
+      if (p) return this.planner.evaluatePlacement(p.speciesId, p.x, p.y, p.uid);
+    }
+    return this.hoverPreview()?.eval ?? null;
+  });
+
   onPlantPointerDown(event: PointerEvent, plant: PlacedPlant): void {
     event.stopPropagation();
     this.draggingUid.set(plant.uid);
@@ -234,15 +373,23 @@ export class GuildCanvasComponent {
   }
 
   onPointerMove(event: PointerEvent): void {
-    const uid = this.draggingUid();
-    if (!uid) return;
-    this.didDrag = true;
     const { x, y } = this.clientToMeters(event);
-    this.planner.movePlant(uid, x, y);
+    const uid = this.draggingUid();
+    if (uid) {
+      this.didDrag = true;
+      this.planner.movePlant(uid, x, y);
+      return;
+    }
+    this.hoverPos.set({ x, y });
   }
 
   onPointerUp(): void {
     this.draggingUid.set(null);
+  }
+
+  onPointerLeave(): void {
+    this.draggingUid.set(null);
+    this.hoverPos.set(null);
   }
 
   onCanvasClick(event: MouseEvent): void {

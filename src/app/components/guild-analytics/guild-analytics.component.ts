@@ -42,9 +42,14 @@ import {
                 </div>
                 <h3 class="font-display font-bold text-base text-[#14261c]">{{ spec.name }}</h3>
                 <p class="text-xs text-[#4b5f53] mt-0.5">{{ spec.shortNote }}</p>
-                <p class="font-mono text-[11px] text-[#56695d] mt-1.5">
-                  {{ sel.x }}m E · {{ sel.y }}m S · Spread Ø {{ (spec.radiusMeters * 2).toFixed(1) }}m
-                </p>
+                <div class="mt-2 flex flex-wrap gap-1.5 font-mono text-[10px]">
+                  <span class="px-2 py-0.5 rounded bg-[#f0f5f1] text-[#284533] border border-[#dce6de]">
+                    Mature width: {{ (spec.radiusMeters * 2).toFixed(1) }}m (circle on map)
+                  </span>
+                  <span class="px-2 py-0.5 rounded bg-[#fdf6e7] text-[#7c5312] border border-[#ecd9b0] capitalize">
+                    Prefers: {{ spec.sunNeed }} sun
+                  </span>
+                </div>
               </div>
               <button
                 type="button"

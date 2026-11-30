@@ -169,6 +169,127 @@ export class GuildPlannerService {
     return counts;
   });
 
+  // Live placement suitability evaluator used for hover ghost preview & drag feedback
+  evaluatePlacement(
+    speciesId: string,
+    x: number,
+    y: number,
+    excludeUid?: string
+  ): {
+    status: 'great' | 'ok' | 'warning';
+    headline: string;
+    reasons: string[];
+    previewLinks: Array<{ x: number; y: number; kind: 'synergy' | 'warning' }>;
+  } {
+    const spec = SPECIES_BY_ID[speciesId];
+    if (!spec) {
+      return { status: 'ok', headline: 'Click to place', reasons: [], previewLinks: [] };
+    }
+
+    const reasons: string[] = [];
+    const warnings: string[] = [];
+    const previewLinks: Array<{ x: number; y: number; kind: 'synergy' | 'warning' }> = [];
+
+    for (const other of this.plants()) {
+      if (excludeUid && other.uid === excludeUid) continue;
+      const otherSpec = SPECIES_BY_ID[other.speciesId];
+      if (!otherSpec) continue;
+
+      const dist = Math.hypot(x - other.x, y - other.y);
+
+      // Check crowding between same-layer tall trees/shrubs
+      if (spec.layer <= 3 && otherSpec.layer === spec.layer) {
+        const minSpacing = (spec.radiusMeters + otherSpec.radiusMeters) * 0.65;
+        if (dist < minSpacing) {
+          warnings.push(`Too close to ${otherSpec.name} (canopies crowd each other)`);
+          previewLinks.push({ x: other.x, y: other.y, kind: 'warning' });
+        }
+      }
+
+      // Check northward shade cast by existing canopy trees onto this candidate
+      if (otherSpec.castsShade && !spec.castsShade) {
+        const inShadeX = Math.abs(x - other.x) < otherSpec.radiusMeters * 0.95;
+        const inShadeY = y < other.y && y > other.y - otherSpec.radiusMeters * 1.45;
+        if (inShadeX && inShadeY) {
+          if (spec.sunNeed === 'shade') {
+            reasons.push(`Loves cool northern shade from ${otherSpec.name}`);
+            previewLinks.push({ x: other.x, y: other.y, kind: 'synergy' });
+          } else if (spec.sunNeed === 'full') {
+            warnings.push(`Too shady under ${otherSpec.name} — try the sunny South side`);
+            previewLinks.push({ x: other.x, y: other.y, kind: 'warning' });
+          }
+        }
+      }
+
+      // Check northward shade cast by this candidate tree onto existing full-sun plants
+      if (spec.castsShade && !otherSpec.castsShade) {
+        const inShadeX = Math.abs(other.x - x) < spec.radiusMeters * 0.95;
+        const inShadeY = other.y < y && other.y > y - spec.radiusMeters * 1.45;
+        if (inShadeX && inShadeY && otherSpec.sunNeed === 'full') {
+          warnings.push(`Will shade sun-loving ${otherSpec.name} to its North`);
+          previewLinks.push({ x: other.x, y: other.y, kind: 'warning' });
+        }
+      }
+
+      // Check guild helper synergies
+      const reach = spec.radiusMeters + otherSpec.radiusMeters + 1.25;
+      if (dist <= reach) {
+        if (otherSpec.layer <= 3 && spec.functions.includes('nitrogen-fixer')) {
+          reasons.push(`Feeds nitrogen to ${otherSpec.name}`);
+          previewLinks.push({ x: other.x, y: other.y, kind: 'synergy' });
+        } else if (spec.layer <= 3 && otherSpec.functions.includes('nitrogen-fixer')) {
+          reasons.push(`Gets nitrogen from ${otherSpec.name}`);
+          previewLinks.push({ x: other.x, y: other.y, kind: 'synergy' });
+        }
+        if (otherSpec.layer <= 3 && spec.functions.includes('accumulator')) {
+          reasons.push(`Mines deep minerals for ${otherSpec.name}`);
+          previewLinks.push({ x: other.x, y: other.y, kind: 'synergy' });
+        }
+        if (otherSpec.layer <= 3 && spec.functions.includes('pest-confuser')) {
+          reasons.push(`Protects ${otherSpec.name} from pests`);
+          previewLinks.push({ x: other.x, y: other.y, kind: 'synergy' });
+        }
+      }
+    }
+
+    if (warnings.length > 0) {
+      return {
+        status: 'warning',
+        headline: `⚠ ${warnings[0]}`,
+        reasons: [...warnings, ...reasons],
+        previewLinks,
+      };
+    }
+
+    if (reasons.length > 0) {
+      return {
+        status: 'great',
+        headline: `✓ Great spot: ${reasons[0]}`,
+        reasons,
+        previewLinks,
+      };
+    }
+
+    if (spec.sunNeed === 'shade') {
+      return {
+        status: 'ok',
+        headline: 'Tip: tuck on the cool North side of a tree',
+        reasons: ['Prefers dappled shade under a canopy tree.'],
+        previewLinks,
+      };
+    }
+
+    return {
+      status: 'ok',
+      headline:
+        spec.layer <= 2
+          ? 'Good open sun for a canopy anchor'
+          : 'Open sun — place near a tree to form a guild',
+      reasons: [],
+      previewLinks,
+    };
+  }
+
   placePlant(speciesId: string, x: number, y: number): void {
     const clampedX = Math.max(0.5, Math.min(this.yardWidth - 0.5, Number(x.toFixed(2))));
     const clampedY = Math.max(0.5, Math.min(this.yardHeight - 0.5, Number(y.toFixed(2))));
