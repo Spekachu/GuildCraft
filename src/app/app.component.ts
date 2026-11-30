@@ -3,12 +3,13 @@ import { CommonModule } from '@angular/common';
 import { GuildPlannerService } from './services/guild-planner.service';
 import { CLIMATE_META, ClimateZone, GuildSpecies } from './data/guild-species';
 import { GuildCanvasComponent } from './components/guild-canvas/guild-canvas.component';
+import { GuildTurntable3dComponent } from './components/guild-turntable-3d/guild-turntable-3d.component';
 import { GuildAnalyticsComponent } from './components/guild-analytics/guild-analytics.component';
 
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [CommonModule, GuildCanvasComponent, GuildAnalyticsComponent],
+  imports: [CommonModule, GuildCanvasComponent, GuildTurntable3dComponent, GuildAnalyticsComponent],
   template: `
     <div class="min-h-screen flex flex-col">
       <!-- Top Studio Header -->
@@ -24,6 +25,34 @@ import { GuildAnalyticsComponent } from './components/guild-analytics/guild-anal
           </div>
 
           <div class="flex flex-wrap items-center gap-2">
+            <!-- 2D Blueprint / 3D Turntable Mode Switcher -->
+            <div class="inline-flex rounded-xl bg-[#eaf2ec] p-0.5 border border-[#c8dacd]">
+              <button
+                type="button"
+                (click)="viewMode.set('2d')"
+                class="px-3 py-1 rounded-lg text-xs font-semibold transition-all"
+                [class]="
+                  viewMode() === '2d'
+                    ? 'bg-[#14261c] text-white shadow-sm'
+                    : 'text-[#1e3a2b] hover:bg-white/70'
+                "
+              >
+                2D Blueprint
+              </button>
+              <button
+                type="button"
+                (click)="viewMode.set('3d')"
+                class="px-3 py-1 rounded-lg text-xs font-semibold transition-all"
+                [class]="
+                  viewMode() === '3d'
+                    ? 'bg-[#1b6b43] text-white shadow-sm'
+                    : 'text-[#1e3a2b] hover:bg-white/70'
+                "
+              >
+                3D Turntable
+              </button>
+            </div>
+
             <!-- Climate Zone Picker -->
             <select
               aria-label="Climate zone"
@@ -98,7 +127,7 @@ import { GuildAnalyticsComponent } from './components/guild-analytics/guild-anal
                   : 'bg-[#f4f7f5] text-[#14261c] border-[#dce4de] hover:bg-white'
               "
             >
-              <span>↖ Select / Move Plants</span>
+              <span>↖ {{ viewMode() === '3d' ? 'Orbit / Inspect Plants' : 'Select / Move Plants' }}</span>
               <span class="font-mono text-[10px] opacity-80">Esc</span>
             </button>
 
@@ -141,9 +170,13 @@ import { GuildAnalyticsComponent } from './components/guild-analytics/guild-anal
             </div>
           </aside>
 
-          <!-- Center: 2D Spatial Yard Canvas -->
+          <!-- Center: 2D Spatial Yard Canvas or 3D Watercolor Turntable -->
           <section class="lg:col-span-6">
-            <app-guild-canvas />
+            @if (viewMode() === '3d') {
+              <app-guild-turntable-3d />
+            } @else {
+              <app-guild-canvas />
+            }
           </section>
 
           <!-- Right: Live Ecological Analytics & Harvest Calendar -->
@@ -204,6 +237,7 @@ export class AppComponent {
   readonly planner = inject(GuildPlannerService);
   readonly climateMeta = CLIMATE_META;
   readonly climateZones: ClimateZone[] = ['central-eu', 'maritime', 'mediterranean'];
+  readonly viewMode = signal<'2d' | '3d'>('3d');
   readonly copied = signal(false);
   readonly lightboxSpecies = signal<GuildSpecies | null>(null);
 
