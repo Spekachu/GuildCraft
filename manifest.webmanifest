@@ -1,0 +1,9 @@
+{
+  "name": "GuildCraft — Permaculture Guild Studio",
+  "short_name": "GuildCraft",
+  "start_url": ".",
+  "display": "standalone",
+  "background_color": "#f3efe4",
+  "theme_color": "#1b6b43",
+  "description": "Interactive 3D watercolor turntable & 2D blueprint planner for permaculture food forest guilds."
+}
