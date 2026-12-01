@@ -1822,10 +1822,11 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
       map: tex,
       transparent: true,
       opacity: dimmed ? 0.35 : 1.0,
-      depthTest: false,
+      depthTest: !selected,
+      depthWrite: false,
     });
     const sprite = new THREE.Sprite(mat);
-    sprite.renderOrder = 999;
+    sprite.renderOrder = selected ? 999 : 0;
     const scaleY = 0.28;
     sprite.scale.set((w / h) * scaleY, scaleY, 1);
     return sprite;
@@ -1846,8 +1847,11 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
     for (const b of this.billboards) {
       if (!b.label) continue;
       const isHovered = b.uid === hoveredPlant;
+      const bringToFront = isHovered || b.isSelected;
       b.label.visible = b.baseLabelVisible || isHovered;
+      b.label.renderOrder = bringToFront ? 999 : 0;
       const mat = b.label.material as THREE.SpriteMaterial;
+      mat.depthTest = !bringToFront;
       if (isHovered) {
         mat.opacity = 1.0;
         mat.color.setHex(b.isSelected ? 0xffffff : 0xd3f5e0);
