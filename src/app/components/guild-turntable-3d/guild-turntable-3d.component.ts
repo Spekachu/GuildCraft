@@ -16,13 +16,16 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GuildPlannerService } from '../../services/guild-planner.service';
 import {
+  FUNCTION_META,
   GROUND_META,
   GroundStyle,
   GuildSpecies,
+  MONTH_LABELS,
   PLOT_SHAPE_META,
   PlacedPlant,
   PlotShape,
   SPECIES_BY_ID,
+  SpatialLink,
 } from '../../data/guild-species';
 import { createGroundTexture, createMoveHandleTexture } from '../../utils/turntable-textures';
 
@@ -253,7 +256,7 @@ const SEASON_MONTHS: Array<{ m: number | null; label: string }> = [
             } @else if (planner.activeMonth()) {
               Highlighting {{ harvestCountInMonth() }} plant(s) ready to harvest in {{ monthName(planner.activeMonth()!) }}.
             } @else {
-              Drag to orbit · Right-drag or ✋ Pan to slide across wide beds · Tap a plant to move it.
+              Drag to orbit · Right-drag or ✋ Pan to slide · Click any plant or synergy line to inspect.
             }
           </span>
         </div>
@@ -280,7 +283,8 @@ const SEASON_MONTHS: Array<{ m: number | null; label: string }> = [
           [class.cursor-crosshair]="!!planner.activeBrushSpeciesId()"
           [class.cursor-grabbing]="!!draggingUid()"
           [class.cursor-move]="!planner.activeBrushSpeciesId() && !draggingUid() && hoveringSelected()"
-          [class.cursor-grab]="!planner.activeBrushSpeciesId() && !draggingUid() && !hoveringSelected()"
+          [class.cursor-pointer]="!planner.activeBrushSpeciesId() && !draggingUid() && !hoveringSelected() && hoveringLink()"
+          [class.cursor-grab]="!planner.activeBrushSpeciesId() && !draggingUid() && !hoveringSelected() && !hoveringLink()"
           (pointerdown)="onPointerDown($event)"
           (pointermove)="onPointerMove($event)"
           (pointerup)="onPointerUp($event)"
@@ -301,6 +305,170 @@ const SEASON_MONTHS: Array<{ m: number | null; label: string }> = [
             "
           >
             {{ fb.headline }}
+          </div>
+        } @else {
+          @if (selectedLinkInfo(); as info) {
+          <!-- Clickable Synergy / Warning Arc Explanation Card -->
+          <div
+            class="absolute top-3 left-1/2 -translate-x-1/2 z-30 w-[min(24rem,calc(100%-1.5rem))] rounded-2xl border shadow-lg px-3.5 py-3 backdrop-blur-md text-xs"
+            [class]="
+              info.kind === 'warning'
+                ? 'bg-[#fff5f5]/90 border-[#e7aaaa] text-[#6d1f1f]'
+                : 'bg-[#f4fbf6]/90 border-[#9bd3b1] text-[#143d27]'
+            "
+            (pointerdown)="$event.stopPropagation()"
+          >
+            <div class="flex items-start justify-between gap-2">
+              <div class="flex flex-wrap items-center gap-1.5 min-w-0">
+                <span
+                  class="font-mono text-[10px] uppercase tracking-wider font-bold px-1.5 py-0.5 rounded"
+                  [class]="
+                    info.kind === 'warning'
+                      ? 'bg-[#f8d4d4] text-[#8a2323]'
+                      : 'bg-[#d5f0df] text-[#145334]'
+                  "
+                >
+                  {{ info.kind === 'warning' ? '⚠ Spacing / Shade' : '✦ Synergy' }}
+                </span>
+                <button
+                  type="button"
+                  (click)="selectPlantFromCard(info.fromUid)"
+                  class="inline-flex items-center gap-1 font-display font-bold hover:underline"
+                >
+                  <img
+                    [src]="'assets/side/' + info.fromSpec.id + '.png'"
+                    [alt]="info.fromSpec.name"
+                    class="w-4 h-4 object-contain"
+                  />
+                  {{ info.fromSpec.name }}
+                </button>
+                <span class="opacity-60">↔</span>
+                <button
+                  type="button"
+                  (click)="selectPlantFromCard(info.toUid)"
+                  class="inline-flex items-center gap-1 font-display font-bold hover:underline"
+                >
+                  <img
+                    [src]="'assets/side/' + info.toSpec.id + '.png'"
+                    [alt]="info.toSpec.name"
+                    class="w-4 h-4 object-contain"
+                  />
+                  {{ info.toSpec.name }}
+                </button>
+              </div>
+              <button
+                type="button"
+                (click)="selectedLinkKey.set(null)"
+                class="px-1.5 py-0.5 rounded-md hover:bg-black/5 text-xs shrink-0"
+                aria-label="Close synergy details"
+              >
+                ✕
+              </button>
+            </div>
+            <ul class="mt-2 space-y-1">
+              @for (lbl of info.labels; track lbl) {
+                <li class="font-semibold leading-snug">
+                  {{ info.kind === 'warning' ? '• ' : '✓ ' }}{{ lbl }}
+                </li>
+              }
+            </ul>
+            @if (info.explanation) {
+              <p class="mt-1.5 text-[11px] leading-relaxed opacity-90 border-t border-black/10 pt-1.5">
+                {{ info.explanation }}
+              </p>
+            }
+          </div>
+          }
+        }
+
+        <!-- Fullscreen Plant Description Card (since right sidebar is hidden in fullscreen) -->
+        @if (isFullscreen() && selectedSpec(); as sel) {
+          <div
+            class="absolute top-3 left-3 z-20 w-[min(20rem,calc(100%-6.5rem))] rounded-2xl bg-white/88 backdrop-blur-md border border-[#cddad0] shadow-lg text-xs overflow-hidden"
+            (pointerdown)="$event.stopPropagation()"
+          >
+            <div class="px-3 py-2 flex items-center justify-between gap-2 bg-[#f5f9f6]/90 border-b border-[#e2ebe4]">
+              <div class="flex items-center gap-2 min-w-0">
+                <img
+                  [src]="'assets/side/' + sel.spec.id + '.png'"
+                  [alt]="sel.spec.name"
+                  class="w-7 h-7 object-contain shrink-0"
+                />
+                <div class="min-w-0">
+                  <div class="font-display font-bold text-[#14261c] truncate leading-tight">
+                    {{ sel.spec.name }}
+                  </div>
+                  <div class="italic text-[10px] text-[#56695d] truncate leading-tight">
+                    {{ sel.spec.scientificName }}
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                (click)="fullscreenInfoCollapsed.set(!fullscreenInfoCollapsed())"
+                class="px-2 py-0.5 rounded-lg bg-white border border-[#dce4de] text-[10px] font-semibold text-[#3c5446] hover:bg-[#eef4f0] shrink-0"
+              >
+                {{ fullscreenInfoCollapsed() ? 'Details' : 'Hide' }}
+              </button>
+            </div>
+
+            @if (!fullscreenInfoCollapsed()) {
+              <div class="p-3 space-y-2 max-h-[42dvh] overflow-y-auto">
+                <p class="text-[11.5px] leading-relaxed text-[#24382c]">
+                  {{ sel.spec.shortNote }}
+                </p>
+
+                <div class="flex flex-wrap gap-1 font-mono text-[10px] text-[#355141]">
+                  <span class="px-1.5 py-0.5 rounded bg-[#edf4ef] border border-[#d6e5db]">
+                    L{{ sel.spec.layer }} · {{ sel.spec.layerLabel }}
+                  </span>
+                  <span class="px-1.5 py-0.5 rounded bg-[#edf4ef] border border-[#d6e5db]">
+                    {{ sel.spec.sunNeed }} sun
+                  </span>
+                  <span class="px-1.5 py-0.5 rounded bg-[#edf4ef] border border-[#d6e5db]">
+                    Spread {{ planner.formatLength(sel.spec.radiusMeters * 2) }}
+                  </span>
+                  @if (sel.spec.harvestMonths.length > 0) {
+                    <span class="px-1.5 py-0.5 rounded bg-[#fbf3df] border border-[#e7d4a5] text-[#7a520b]">
+                      Harvest {{ formatHarvestWindow(sel.spec.harvestMonths) }}
+                    </span>
+                  }
+                </div>
+
+                @if (sel.spec.functions.length > 0) {
+                  <div class="flex flex-wrap gap-1">
+                    @for (fn of sel.spec.functions; track fn) {
+                      <span
+                        class="text-[10px] font-semibold px-1.5 py-0.5 rounded-full text-white"
+                        [style.backgroundColor]="functionMeta[fn].color"
+                      >
+                        {{ functionMeta[fn].label }}
+                      </span>
+                    }
+                  </div>
+                }
+
+                @if (selectedPlantLinks().length > 0) {
+                  <div class="pt-1.5 border-t border-[#e4ece6] space-y-1">
+                    <div class="font-mono text-[9.5px] uppercase tracking-wider text-[#56695d] font-semibold">
+                      Active Synergies &amp; Notes
+                    </div>
+                    @for (lnk of selectedPlantLinks(); track $index) {
+                      <div
+                        class="text-[11px] leading-snug px-2 py-1 rounded-lg"
+                        [class]="
+                          lnk.kind === 'warning'
+                            ? 'bg-[#fdecec] text-[#8a2323]'
+                            : 'bg-[#eaf6ee] text-[#145334]'
+                        "
+                      >
+                        {{ lnk.kind === 'warning' ? '⚠ ' : '✓ ' }}{{ lnk.label }}
+                      </div>
+                    }
+                  </div>
+                }
+              </div>
+            }
           </div>
         }
 
@@ -487,6 +655,7 @@ const SEASON_MONTHS: Array<{ m: number | null; label: string }> = [
 export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
   readonly planner = inject(GuildPlannerService);
   readonly speciesMap = SPECIES_BY_ID;
+  readonly functionMeta = FUNCTION_META;
   readonly seasonMonths = SEASON_MONTHS;
   readonly groundMeta = GROUND_META;
   readonly groundStyles: GroundStyle[] = ['woodchips', 'meadow', 'humus', 'gravel'];
@@ -503,8 +672,11 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
   readonly autoRotate = signal(false);
   readonly panMode = signal(false);
   readonly isFullscreen = signal(false);
+  readonly fullscreenInfoCollapsed = signal(false);
   readonly draggingUid = signal<string | null>(null);
   readonly hoveringSelected = signal(false);
+  readonly hoveringLink = signal(false);
+  readonly selectedLinkKey = signal<string | null>(null);
   private readonly hoverYardPos = signal<{ x: number; y: number } | null>(null);
 
   readonly selectedSpec = computed(() => {
@@ -512,6 +684,74 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
     if (!plant) return null;
     const spec = SPECIES_BY_ID[plant.speciesId];
     return spec ? { plant, spec } : null;
+  });
+
+  readonly selectedPlantLinks = computed<SpatialLink[]>(() => {
+    const sel = this.selectedSpec();
+    if (!sel) return [];
+    const uid = sel.plant.uid;
+    return this.planner.spatialLinks().filter((l) => l.fromUid === uid || l.toUid === uid);
+  });
+
+  readonly groupedLinks = computed(() => {
+    const plants = this.planner.plants();
+    const plantByUid = new Map<string, PlacedPlant>();
+    for (const p of plants) plantByUid.set(p.uid, p);
+
+    const groups = new Map<
+      string,
+      {
+        key: string;
+        fromUid: string;
+        toUid: string;
+        fromSpec: GuildSpecies;
+        toSpec: GuildSpecies;
+        kind: 'synergy' | 'warning';
+        labels: string[];
+        explanation: string;
+      }
+    >();
+
+    for (const link of this.planner.spatialLinks()) {
+      if (link.fromUid === link.toUid) continue;
+      const a = plantByUid.get(link.fromUid);
+      const b = plantByUid.get(link.toUid);
+      if (!a || !b) continue;
+      const specA = SPECIES_BY_ID[a.speciesId];
+      const specB = SPECIES_BY_ID[b.speciesId];
+      if (!specA || !specB) continue;
+
+      const key = [a.uid, b.uid, link.kind].sort().join(':');
+      const existing = groups.get(key);
+      if (existing) {
+        if (!existing.labels.includes(link.label)) {
+          existing.labels.push(link.label);
+        }
+      } else {
+        groups.set(key, {
+          key,
+          fromUid: a.uid,
+          toUid: b.uid,
+          fromSpec: specA,
+          toSpec: specB,
+          kind: link.kind,
+          labels: [link.label],
+          explanation: '',
+        });
+      }
+    }
+
+    for (const g of groups.values()) {
+      g.explanation = this.buildLinkExplanation(g.kind, g.labels);
+    }
+
+    return Array.from(groups.values());
+  });
+
+  readonly selectedLinkInfo = computed(() => {
+    const key = this.selectedLinkKey();
+    if (!key) return null;
+    return this.groupedLinks().find((g) => g.key === key) ?? null;
   });
 
   readonly harvestCountInMonth = computed(() => {
@@ -555,6 +795,7 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
   private ghostGroup = new THREE.Group();
   private billboards: BillboardEntry[] = [];
   private interactiveTargets: THREE.Object3D[] = [];
+  private linkHitTargets: THREE.Object3D[] = [];
 
   private textureLoader = new THREE.TextureLoader();
   private textureCache = new Map<string, THREE.Texture>();
@@ -579,7 +820,8 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
       const showShade = this.planner.showShade();
       const showLabels = this.planner.showLabels();
       const selectedUid = this.planner.selectedPlantUid();
-      const links = this.planner.spatialLinks();
+      const grouped = this.groupedLinks();
+      const selectedLink = this.selectedLinkKey();
       const activeMonth = this.planner.activeMonth();
       // Track shape, custom dimensions, and maturity year so scene rebuilds smoothly
       this.planner.plotShape();
@@ -590,11 +832,12 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
       if (this.initialized) {
         this.rebuildSceneContents(
           plants,
-          links,
+          grouped,
           showSynergies,
           showShade,
           showLabels,
           selectedUid,
+          selectedLink,
           activeMonth
         );
       }
@@ -646,9 +889,69 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
 
   @HostListener('window:keydown.escape')
   onEscapeKey(): void {
+    if (this.selectedLinkKey()) {
+      this.selectedLinkKey.set(null);
+      return;
+    }
     if (this.isFullscreen()) {
       this.exitFullscreen();
     }
+  }
+
+  selectPlantFromCard(uid: string): void {
+    this.selectedLinkKey.set(null);
+    this.planner.selectedPlantUid.set(uid);
+  }
+
+  formatHarvestWindow(months: number[]): string {
+    if (!months.length) return 'Ornamental / Support';
+    const sorted = [...months].sort((a, b) => a - b);
+    const first = MONTH_LABELS[sorted[0] - 1] ?? '';
+    const last = MONTH_LABELS[sorted[sorted.length - 1] - 1] ?? '';
+    const fullMonths = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const fName = fullMonths[sorted[0] - 1] ?? first;
+    const lName = fullMonths[sorted[sorted.length - 1] - 1] ?? last;
+    return fName === lName ? fName : `${fName}–${lName}`;
+  }
+
+  private buildLinkExplanation(kind: 'synergy' | 'warning', labels: string[]): string {
+    const text = labels.join(' ').toLowerCase();
+    if (kind === 'warning') {
+      if (text.includes('digging') || text.includes('feeder roots')) {
+        return 'Harvesting root crops disturbs shallow tree feeder roots. Move carrots or potatoes outside the canopy drip line.';
+      }
+      if (text.includes('trunk')) {
+        return 'Crowding a tree trunk traps damp bark and invites rot or rodent damage. Keep a clear mulch collar around the base.';
+      }
+      if (text.includes('too much shade')) {
+        return 'Full-sun crops lose vigor and fruit sweetness under dense canopies. Slide them toward the sunny South edge.';
+      }
+      if (text.includes('too close') || text.includes('drip line')) {
+        return 'Same-layer woody plants compete for light and root space as they mature. Giving them room improves airflow and yields.';
+      }
+      return 'Adjusting spacing or sun exposure here will keep both plants healthier as the guild matures.';
+    }
+
+    const parts: string[] = [];
+    if (text.includes('climbs')) {
+      parts.push('Sturdy corn stalks serve as a living trellis while climbing beans fix atmospheric nitrogen at the roots.');
+    }
+    if (text.includes('nitrogen')) {
+      parts.push('Symbiotic root-nodule bacteria convert air nitrogen into natural fertilizer shared through soil fungi.');
+    }
+    if (text.includes('minerals')) {
+      parts.push('Deep taproots draw up potassium, calcium, and trace minerals from subsoil to feed neighbors via leaf drop or chop-and-drop.');
+    }
+    if (text.includes('pests')) {
+      parts.push('Aromatic oils mask host scents from pest insects while flowers draw predatory hoverflies, ladybugs, and bees.');
+    }
+    if (text.includes('living mulch')) {
+      parts.push('Broad spreading foliage shades the soil surface, locking in moisture, cooling roots, and suppressing weeds naturally.');
+    }
+    if (text.includes('northern shade') || text.includes('shelters')) {
+      parts.push('Dappled shade on the cool North side prevents leaf scorch and keeps woodland understory plants lush all summer.');
+    }
+    return parts.slice(0, 2).join(' ');
   }
 
   toggleFullscreen(): void {
@@ -682,11 +985,12 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
 
     this.rebuildSceneContents(
       this.planner.plants(),
-      this.planner.spatialLinks(),
+      this.groupedLinks(),
       this.planner.showSynergies(),
       this.planner.showShade(),
       this.planner.showLabels(),
       this.planner.selectedPlantUid(),
+      this.selectedLinkKey(),
       this.planner.activeMonth()
     );
 
@@ -751,16 +1055,19 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
 
     if (!this.planner.activeBrushSpeciesId()) {
       if (this.hoverYardPos() !== null) this.hoverYardPos.set(null);
+      const hitUid = this.raycastPlantTarget(event);
       const selUid = this.planner.selectedPlantUid();
-      if (selUid) {
-        const hitUid = this.raycastPlantTarget(event);
-        this.hoveringSelected.set(hitUid === selUid);
-      } else if (this.hoveringSelected()) {
-        this.hoveringSelected.set(false);
+      this.hoveringSelected.set(!!selUid && hitUid === selUid);
+      if (!hitUid && this.planner.showSynergies()) {
+        const hitLink = this.raycastLinkTarget(event);
+        this.hoveringLink.set(!!hitLink);
+      } else if (this.hoveringLink()) {
+        this.hoveringLink.set(false);
       }
       return;
     }
     if (this.hoveringSelected()) this.hoveringSelected.set(false);
+    if (this.hoveringLink()) this.hoveringLink.set(false);
     const hit = this.raycastGround(event);
     this.hoverYardPos.set(hit);
   }
@@ -768,6 +1075,7 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
   onPointerLeave(): void {
     this.hoverYardPos.set(null);
     this.hoveringSelected.set(false);
+    this.hoveringLink.set(false);
   }
 
   onPointerUp(event: PointerEvent): void {
@@ -796,7 +1104,23 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
     }
 
     const hitUid = this.raycastPlantTarget(event);
-    this.planner.selectedPlantUid.set(hitUid);
+    if (hitUid) {
+      this.selectedLinkKey.set(null);
+      this.planner.selectedPlantUid.set(hitUid);
+      return;
+    }
+
+    if (this.planner.showSynergies()) {
+      const hitLinkKey = this.raycastLinkTarget(event);
+      if (hitLinkKey) {
+        this.planner.selectedPlantUid.set(null);
+        this.selectedLinkKey.set(this.selectedLinkKey() === hitLinkKey ? null : hitLinkKey);
+        return;
+      }
+    }
+
+    this.selectedLinkKey.set(null);
+    this.planner.selectedPlantUid.set(null);
   }
 
   private initThree(): void {
@@ -1022,16 +1346,18 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
 
   private rebuildSceneContents(
     plants: PlacedPlant[],
-    links: ReturnType<GuildPlannerService['spatialLinks']>,
+    groupedLinks: ReturnType<GuildTurntable3dComponent['groupedLinks']>,
     showSynergies: boolean,
     showShade: boolean,
     showLabels: boolean,
     selectedUid: string | null,
+    selectedLinkKey: string | null,
     activeMonth: number | null
   ): void {
     this.clearGroup(this.dynamicGroup);
     this.billboards = [];
     this.interactiveTargets = [];
+    this.linkHitTargets = [];
 
     const plantByUid = new Map<string, PlacedPlant>();
     for (const p of plants) {
@@ -1201,16 +1527,12 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
     }
 
     if (showSynergies) {
-      const drawnPairs = new Set<string>();
-      for (const link of links) {
+      for (const link of groupedLinks) {
         const a = plantByUid.get(link.fromUid);
         const b = plantByUid.get(link.toUid);
         if (!a || !b || a.uid === b.uid) continue;
 
-        const pairKey = [a.uid, b.uid, link.kind].sort().join(':');
-        if (drawnPairs.has(pairKey)) continue;
-        drawnPairs.add(pairKey);
-
+        const isSelectedArc = link.key === selectedLinkKey;
         const ax = a.x - this.halfW;
         const az = a.y - this.halfH;
         const bx = b.x - this.halfW;
@@ -1226,13 +1548,39 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
         );
 
         const curve = new THREE.QuadraticBezierCurve3(start, mid, end);
-        const tubeGeo = new THREE.TubeGeometry(curve, 24, link.kind === 'warning' ? 0.022 : 0.018, 6, false);
+        const radius = isSelectedArc ? 0.038 : link.kind === 'warning' ? 0.024 : 0.02;
+        const tubeGeo = new THREE.TubeGeometry(curve, 24, radius, 6, false);
         const tubeMat = new THREE.MeshBasicMaterial({
-          color: link.kind === 'warning' ? 0xd94848 : 0x1b8a52,
+          color:
+            link.kind === 'warning'
+              ? isSelectedArc
+                ? 0xef4444
+                : 0xd94848
+              : isSelectedArc
+              ? 0x10b981
+              : 0x1b8a52,
           transparent: true,
-          opacity: link.kind === 'warning' ? 0.85 : 0.65,
+          opacity: isSelectedArc
+            ? 0.98
+            : selectedLinkKey
+            ? 0.32
+            : link.kind === 'warning'
+            ? 0.85
+            : 0.68,
         });
         this.dynamicGroup.add(new THREE.Mesh(tubeGeo, tubeMat));
+
+        // Thicker invisible hit tube so synergy lines are easy to click/tap
+        const hitGeo = new THREE.TubeGeometry(curve, 16, 0.12, 6, false);
+        const hitMat = new THREE.MeshBasicMaterial({
+          transparent: true,
+          opacity: 0,
+          depthWrite: false,
+        });
+        const hitMesh = new THREE.Mesh(hitGeo, hitMat);
+        hitMesh.userData['linkKey'] = link.key;
+        this.dynamicGroup.add(hitMesh);
+        this.linkHitTargets.push(hitMesh);
       }
     }
   }
@@ -1403,6 +1751,17 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
     const hits = this.raycaster.intersectObjects(this.interactiveTargets, false);
     if (hits.length > 0) {
       return (hits[0].object.userData['uid'] as string) ?? null;
+    }
+    return null;
+  }
+
+  private raycastLinkTarget(event: PointerEvent): string | null {
+    if (this.linkHitTargets.length === 0) return null;
+    this.updatePointerNdc(event);
+    this.raycaster.setFromCamera(this.pointerNdc, this.camera);
+    const hits = this.raycaster.intersectObjects(this.linkHitTargets, false);
+    if (hits.length > 0) {
+      return (hits[0].object.userData['linkKey'] as string) ?? null;
     }
     return null;
   }

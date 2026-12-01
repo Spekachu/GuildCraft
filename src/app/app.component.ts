@@ -4,6 +4,7 @@ import { GuildPlannerService } from './services/guild-planner.service';
 import {
   CLIMATE_META,
   ClimateZone,
+  FUNCTION_META,
   GUILD_PRESETS,
   GuildPreset,
   GuildSpecies,
@@ -745,7 +746,7 @@ import { GuildAnalyticsComponent } from './components/guild-analytics/guild-anal
           (click)="lightboxSpecies.set(null)"
         >
           <div
-            class="studio-panel max-w-2xl w-full p-5 sm:p-6 flex flex-col items-center gap-4 max-h-[92vh]"
+            class="studio-panel max-w-2xl w-full p-5 sm:p-6 flex flex-col gap-4 max-h-[92vh] overflow-y-auto"
             (click)="$event.stopPropagation()"
           >
             <div class="w-full flex items-center justify-between gap-4">
@@ -761,12 +762,40 @@ import { GuildAnalyticsComponent } from './components/guild-analytics/guild-anal
                 Close
               </button>
             </div>
-            <div class="overflow-y-auto w-full flex justify-center bg-[#f5efe2] rounded-xl p-4 border border-[#e4dac5]">
+            <div class="w-full flex justify-center bg-[#f5efe2] rounded-xl p-4 border border-[#e4dac5]">
               <img
                 [src]="'assets/botanicals/' + sp.id + '.jpg'"
                 [alt]="'Botanical plate of ' + sp.name"
-                class="max-h-[72vh] w-auto object-contain mix-blend-multiply"
+                class="max-h-[52vh] w-auto object-contain mix-blend-multiply"
               />
+            </div>
+            <div class="w-full space-y-2.5 bg-[#f8faf8] rounded-xl p-3.5 border border-[#e2ebe4]">
+              <p class="text-sm text-[#1e3327] leading-relaxed">
+                {{ sp.shortNote }}
+              </p>
+              <div class="flex flex-wrap items-center gap-1.5 font-mono text-[11px] text-[#355141]">
+                <span class="px-2 py-0.5 rounded-md bg-white border border-[#d6e5db]">
+                  L{{ sp.layer }} · {{ sp.layerLabel }}
+                </span>
+                <span class="px-2 py-0.5 rounded-md bg-white border border-[#d6e5db]">
+                  {{ sp.sunNeed }} sun
+                </span>
+                <span class="px-2 py-0.5 rounded-md bg-white border border-[#d6e5db]">
+                  Spread {{ planner.formatLength(sp.radiusMeters * 2) }}
+                </span>
+              </div>
+              @if (sp.functions.length > 0) {
+                <div class="flex flex-wrap gap-1.5">
+                  @for (fn of sp.functions; track fn) {
+                    <span
+                      class="text-[11px] font-semibold px-2 py-0.5 rounded-full text-white"
+                      [style.backgroundColor]="functionMeta[fn].color"
+                    >
+                      {{ functionMeta[fn].label }}
+                    </span>
+                  }
+                </div>
+              }
             </div>
           </div>
         </div>
@@ -781,6 +810,7 @@ export class AppComponent {
   readonly soilMeta = SOIL_META;
   readonly soilTypes: SoilType[] = ['loam', 'clay', 'sandy', 'acidic'];
   readonly layerMeta = LAYER_META;
+  readonly functionMeta = FUNCTION_META;
   readonly presets = GUILD_PRESETS;
   readonly presetCategories: Array<'All' | PresetCategory> = [
     'All',
