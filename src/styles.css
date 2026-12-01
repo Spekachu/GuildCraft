@@ -2,6 +2,12 @@
 @tailwind components;
 @tailwind utilities;
 
+@layer base {
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+}
+
 @layer components {
   .studio-panel {
     @apply bg-white border border-[#dce4de] rounded-2xl shadow-[0_6px_24px_-12px_rgba(20,38,28,0.12)];

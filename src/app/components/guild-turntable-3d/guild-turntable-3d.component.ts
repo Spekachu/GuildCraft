@@ -34,8 +34,20 @@ interface BillboardEntry {
   group: THREE.Group;
   card: THREE.Mesh;
   label: THREE.Sprite | null;
+  baseHeight: number;
   worldX: number;
   worldZ: number;
+}
+
+interface LinkVisualEntry {
+  key: string;
+  kind: 'synergy' | 'warning';
+  tube: THREE.Mesh;
+  tubeMat: THREE.MeshBasicMaterial;
+  bead: THREE.Mesh;
+  beadMat: THREE.MeshBasicMaterial;
+  halo: THREE.Mesh;
+  haloMat: THREE.MeshBasicMaterial;
 }
 
 const SEASON_MONTHS: Array<{ m: number | null; label: string }> = [
@@ -283,8 +295,8 @@ const SEASON_MONTHS: Array<{ m: number | null; label: string }> = [
           [class.cursor-crosshair]="!!planner.activeBrushSpeciesId()"
           [class.cursor-grabbing]="!!draggingUid()"
           [class.cursor-move]="!planner.activeBrushSpeciesId() && !draggingUid() && hoveringSelected()"
-          [class.cursor-pointer]="!planner.activeBrushSpeciesId() && !draggingUid() && !hoveringSelected() && hoveringLink()"
-          [class.cursor-grab]="!planner.activeBrushSpeciesId() && !draggingUid() && !hoveringSelected() && !hoveringLink()"
+          [class.cursor-pointer]="!planner.activeBrushSpeciesId() && !draggingUid() && !hoveringSelected() && (!!hoveredLinkKey() || !!hoveredPlantUid())"
+          [class.cursor-grab]="!planner.activeBrushSpeciesId() && !draggingUid() && !hoveringSelected() && !hoveredLinkKey() && !hoveredPlantUid()"
           (pointerdown)="onPointerDown($event)"
           (pointermove)="onPointerMove($event)"
           (pointerup)="onPointerUp($event)"
@@ -675,7 +687,8 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
   readonly fullscreenInfoCollapsed = signal(false);
   readonly draggingUid = signal<string | null>(null);
   readonly hoveringSelected = signal(false);
-  readonly hoveringLink = signal(false);
+  readonly hoveredPlantUid = signal<string | null>(null);
+  readonly hoveredLinkKey = signal<string | null>(null);
   readonly selectedLinkKey = signal<string | null>(null);
   private readonly hoverYardPos = signal<{ x: number; y: number } | null>(null);
 
@@ -796,6 +809,7 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
   private billboards: BillboardEntry[] = [];
   private interactiveTargets: THREE.Object3D[] = [];
   private linkHitTargets: THREE.Object3D[] = [];
+  private linkVisuals: LinkVisualEntry[] = [];
 
   private textureLoader = new THREE.TextureLoader();
   private textureCache = new Map<string, THREE.Texture>();
@@ -1055,19 +1069,26 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
 
     if (!this.planner.activeBrushSpeciesId()) {
       if (this.hoverYardPos() !== null) this.hoverYardPos.set(null);
-      const hitUid = this.raycastPlantTarget(event);
+      const picked = this.pickInteractiveTarget(event);
       const selUid = this.planner.selectedPlantUid();
-      this.hoveringSelected.set(!!selUid && hitUid === selUid);
-      if (!hitUid && this.planner.showSynergies()) {
-        const hitLink = this.raycastLinkTarget(event);
-        this.hoveringLink.set(!!hitLink);
-      } else if (this.hoveringLink()) {
-        this.hoveringLink.set(false);
+      const nextPlant = picked?.type === 'plant' ? picked.uid : null;
+      const nextLink = picked?.type === 'link' ? picked.linkKey : null;
+
+      this.hoveringSelected.set(!!selUid && nextPlant === selUid);
+      if (this.hoveredPlantUid() !== nextPlant) {
+        this.hoveredPlantUid.set(nextPlant);
       }
+      if (this.hoveredLinkKey() !== nextLink) {
+        this.hoveredLinkKey.set(nextLink);
+      }
+      this.applyHoverVisuals();
       return;
     }
+
     if (this.hoveringSelected()) this.hoveringSelected.set(false);
-    if (this.hoveringLink()) this.hoveringLink.set(false);
+    if (this.hoveredPlantUid()) this.hoveredPlantUid.set(null);
+    if (this.hoveredLinkKey()) this.hoveredLinkKey.set(null);
+    this.applyHoverVisuals();
     const hit = this.raycastGround(event);
     this.hoverYardPos.set(hit);
   }
@@ -1075,7 +1096,9 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
   onPointerLeave(): void {
     this.hoverYardPos.set(null);
     this.hoveringSelected.set(false);
-    this.hoveringLink.set(false);
+    this.hoveredPlantUid.set(null);
+    this.hoveredLinkKey.set(null);
+    this.applyHoverVisuals();
   }
 
   onPointerUp(event: PointerEvent): void {
@@ -1103,20 +1126,17 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
       return;
     }
 
-    const hitUid = this.raycastPlantTarget(event);
-    if (hitUid) {
+    const picked = this.pickInteractiveTarget(event);
+    if (picked?.type === 'plant') {
       this.selectedLinkKey.set(null);
-      this.planner.selectedPlantUid.set(hitUid);
+      this.planner.selectedPlantUid.set(picked.uid);
       return;
     }
 
-    if (this.planner.showSynergies()) {
-      const hitLinkKey = this.raycastLinkTarget(event);
-      if (hitLinkKey) {
-        this.planner.selectedPlantUid.set(null);
-        this.selectedLinkKey.set(this.selectedLinkKey() === hitLinkKey ? null : hitLinkKey);
-        return;
-      }
+    if (picked?.type === 'link') {
+      this.planner.selectedPlantUid.set(null);
+      this.selectedLinkKey.set(this.selectedLinkKey() === picked.linkKey ? null : picked.linkKey);
+      return;
     }
 
     this.selectedLinkKey.set(null);
@@ -1358,6 +1378,7 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
     this.billboards = [];
     this.interactiveTargets = [];
     this.linkHitTargets = [];
+    this.linkVisuals = [];
 
     const plantByUid = new Map<string, PlacedPlant>();
     for (const p of plants) {
@@ -1493,6 +1514,7 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
         movePad.rotation.x = -Math.PI / 2;
         movePad.position.y = 0.026;
         movePad.userData['uid'] = p.uid;
+        movePad.userData['isPriorityTarget'] = true;
         group.add(movePad);
         this.interactiveTargets.push(movePad);
       }
@@ -1509,6 +1531,7 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
       const card = new THREE.Mesh(cardGeo, cardMat);
       card.position.y = height * 0.5;
       card.userData['uid'] = p.uid;
+      card.userData['isPlantCard'] = true;
       group.add(card);
       this.interactiveTargets.push(card);
 
@@ -1518,12 +1541,21 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
         label = this.createLabelSprite(labelText, isSelected, isInHarvest, isSeasonDimmed);
         label.position.y = height + 0.26;
         label.userData['uid'] = p.uid;
+        label.userData['isPriorityTarget'] = true;
         group.add(label);
         this.interactiveTargets.push(label);
       }
 
       this.dynamicGroup.add(group);
-      this.billboards.push({ uid: p.uid, group, card, label, worldX: wx, worldZ: wz });
+      this.billboards.push({
+        uid: p.uid,
+        group,
+        card,
+        label,
+        baseHeight: height,
+        worldX: wx,
+        worldZ: wz,
+      });
     }
 
     if (showSynergies) {
@@ -1568,21 +1600,62 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
             ? 0.85
             : 0.68,
         });
-        this.dynamicGroup.add(new THREE.Mesh(tubeGeo, tubeMat));
+        const tube = new THREE.Mesh(tubeGeo, tubeMat);
+        this.dynamicGroup.add(tube);
 
-        // Thicker invisible hit tube so synergy lines are easy to click/tap
-        const hitGeo = new THREE.TubeGeometry(curve, 16, 0.12, 6, false);
+        // Visible glowing midpoint orb so users immediately see where to click/tap
+        const apex = curve.getPoint(0.5);
+        const beadMat = new THREE.MeshBasicMaterial({
+          color: link.kind === 'warning' ? 0xef4444 : 0x16a34a,
+          transparent: true,
+          opacity: isSelectedArc ? 1.0 : selectedLinkKey ? 0.35 : 0.92,
+        });
+        const bead = new THREE.Mesh(new THREE.SphereGeometry(0.085, 14, 14), beadMat);
+        bead.position.copy(apex);
+        this.dynamicGroup.add(bead);
+
+        const haloMat = new THREE.MeshBasicMaterial({
+          color: 0xffffff,
+          transparent: true,
+          opacity: isSelectedArc ? 0.65 : selectedLinkKey ? 0.14 : 0.38,
+          depthWrite: false,
+        });
+        const halo = new THREE.Mesh(new THREE.SphereGeometry(0.145, 14, 14), haloMat);
+        halo.position.copy(apex);
+        this.dynamicGroup.add(halo);
+
+        this.linkVisuals.push({
+          key: link.key,
+          kind: link.kind,
+          tube,
+          tubeMat,
+          bead,
+          beadMat,
+          halo,
+          haloMat,
+        });
+
+        // Generous invisible hit tube + midpoint hit sphere for effortless clicking
         const hitMat = new THREE.MeshBasicMaterial({
           transparent: true,
           opacity: 0,
           depthWrite: false,
         });
-        const hitMesh = new THREE.Mesh(hitGeo, hitMat);
-        hitMesh.userData['linkKey'] = link.key;
-        this.dynamicGroup.add(hitMesh);
-        this.linkHitTargets.push(hitMesh);
+        const hitTube = new THREE.Mesh(new THREE.TubeGeometry(curve, 16, 0.16, 6, false), hitMat);
+        hitTube.userData['linkKey'] = link.key;
+        this.dynamicGroup.add(hitTube);
+        this.linkHitTargets.push(hitTube);
+
+        const hitOrb = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 10), hitMat.clone());
+        hitOrb.position.copy(apex);
+        hitOrb.userData['linkKey'] = link.key;
+        hitOrb.userData['isBead'] = true;
+        this.dynamicGroup.add(hitOrb);
+        this.linkHitTargets.push(hitOrb);
       }
     }
+
+    this.applyHoverVisuals();
   }
 
   private addUndergroundRoots(wx: number, wz: number, spread: number): void {
@@ -1745,23 +1818,111 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
     return this.moveHandleTexture;
   }
 
+  private applyHoverVisuals(): void {
+    const hoveredPlant = this.hoveredPlantUid();
+    const hoveredLink = this.hoveredLinkKey();
+    const selectedLink = this.selectedLinkKey();
+
+    for (const b of this.billboards) {
+      const isHovered = b.uid === hoveredPlant;
+      const scale = isHovered ? 1.07 : 1.0;
+      b.card.scale.set(scale, scale, 1);
+      b.card.position.y = b.baseHeight * 0.5 * scale;
+    }
+
+    for (const lv of this.linkVisuals) {
+      const isSelected = lv.key === selectedLink;
+      const isHovered = lv.key === hoveredLink;
+      const isWarning = lv.kind === 'warning';
+
+      if (isSelected || isHovered) {
+        lv.tubeMat.color.setHex(isWarning ? 0xf87171 : 0x22c55e);
+        lv.tubeMat.opacity = 0.98;
+        lv.beadMat.color.setHex(isWarning ? 0xff4d4d : 0x10b981);
+        lv.beadMat.opacity = 1.0;
+        lv.bead.scale.setScalar(isHovered ? 1.48 : 1.32);
+        lv.haloMat.opacity = isHovered ? 0.85 : 0.65;
+        lv.halo.scale.setScalar(isHovered ? 1.65 : 1.35);
+      } else {
+        lv.tubeMat.color.setHex(isWarning ? 0xd94848 : 0x1b8a52);
+        lv.tubeMat.opacity = selectedLink ? 0.32 : isWarning ? 0.85 : 0.68;
+        lv.beadMat.color.setHex(isWarning ? 0xef4444 : 0x16a34a);
+        lv.beadMat.opacity = selectedLink ? 0.35 : 0.92;
+        lv.bead.scale.setScalar(1.0);
+        lv.haloMat.opacity = selectedLink ? 0.14 : 0.38;
+        lv.halo.scale.setScalar(1.0);
+      }
+    }
+  }
+
+  private pickInteractiveTarget(
+    event: PointerEvent
+  ): { type: 'plant'; uid: string } | { type: 'link'; linkKey: string } | null {
+    this.updatePointerNdc(event);
+    this.raycaster.setFromCamera(this.pointerNdc, this.camera);
+
+    // 1. Find closest valid plant hit (ignoring empty transparent margins of billboard squares)
+    let bestPlant: { uid: string; distance: number; isPriority: boolean } | null = null;
+    const plantHits = this.raycaster.intersectObjects(this.interactiveTargets, false);
+    for (const hit of plantHits) {
+      const uid = hit.object.userData['uid'] as string | undefined;
+      if (!uid) continue;
+      if (hit.object.userData['isPlantCard'] && hit.uv) {
+        if (hit.uv.x < 0.2 || hit.uv.x > 0.8 || hit.uv.y < 0.04 || hit.uv.y > 0.94) {
+          continue;
+        }
+      }
+      bestPlant = {
+        uid,
+        distance: hit.distance,
+        isPriority: !!hit.object.userData['isPriorityTarget'],
+      };
+      break;
+    }
+
+    // 2. Find closest synergy/warning arc hit (bead or curve)
+    let bestLink: { linkKey: string; distance: number; isBead: boolean } | null = null;
+    if (this.planner.showSynergies() && this.linkHitTargets.length > 0) {
+      const linkHits = this.raycaster.intersectObjects(this.linkHitTargets, false);
+      if (linkHits.length > 0) {
+        const hit = linkHits[0];
+        const linkKey = hit.object.userData['linkKey'] as string | undefined;
+        if (linkKey) {
+          bestLink = {
+            linkKey,
+            distance: hit.distance,
+            isBead: !!hit.object.userData['isBead'],
+          };
+        }
+      }
+    }
+
+    if (bestPlant && bestLink) {
+      if (bestPlant.isPriority) return { type: 'plant', uid: bestPlant.uid };
+      if (bestLink.isBead) return { type: 'link', linkKey: bestLink.linkKey };
+      // Prefer whichever is closer, with a small 0.75m bias toward arcs so they're easy to grab
+      return bestLink.distance <= bestPlant.distance + 0.75
+        ? { type: 'link', linkKey: bestLink.linkKey }
+        : { type: 'plant', uid: bestPlant.uid };
+    }
+    if (bestLink) return { type: 'link', linkKey: bestLink.linkKey };
+    if (bestPlant) return { type: 'plant', uid: bestPlant.uid };
+    return null;
+  }
+
   private raycastPlantTarget(event: PointerEvent): string | null {
     this.updatePointerNdc(event);
     this.raycaster.setFromCamera(this.pointerNdc, this.camera);
     const hits = this.raycaster.intersectObjects(this.interactiveTargets, false);
-    if (hits.length > 0) {
-      return (hits[0].object.userData['uid'] as string) ?? null;
-    }
-    return null;
-  }
-
-  private raycastLinkTarget(event: PointerEvent): string | null {
-    if (this.linkHitTargets.length === 0) return null;
-    this.updatePointerNdc(event);
-    this.raycaster.setFromCamera(this.pointerNdc, this.camera);
-    const hits = this.raycaster.intersectObjects(this.linkHitTargets, false);
-    if (hits.length > 0) {
-      return (hits[0].object.userData['linkKey'] as string) ?? null;
+    for (const hit of hits) {
+      const uid = hit.object.userData['uid'] as string | undefined;
+      if (!uid) continue;
+      if (hit.object.userData['isPlantCard'] && hit.uv) {
+        if (hit.uv.x < 0.2 || hit.uv.x > 0.8 || hit.uv.y < 0.04 || hit.uv.y > 0.94) {
+          continue;
+        }
+      }
+      return uid;
     }
     return null;
   }
