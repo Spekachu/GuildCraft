@@ -268,7 +268,7 @@ const SEASON_MONTHS: Array<{ m: number | null; label: string }> = [
             } @else if (planner.activeMonth()) {
               Highlighting {{ harvestCountInMonth() }} plant(s) ready to harvest in {{ monthName(planner.activeMonth()!) }}.
             } @else {
-              Drag to orbit · Right-drag or ✋ Pan to slide · Click any plant or synergy line to inspect.
+              Drag to orbit · Right-drag or ✋ Pan to slide · Click any plant or synergy orb to inspect.
             }
           </span>
         </div>
@@ -1635,18 +1635,13 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
           haloMat,
         });
 
-        // Generous invisible hit tube + midpoint hit sphere for effortless clicking
+        // Make only the midpoint orb clickable so arcs never steal clicks from plants
         const hitMat = new THREE.MeshBasicMaterial({
           transparent: true,
           opacity: 0,
           depthWrite: false,
         });
-        const hitTube = new THREE.Mesh(new THREE.TubeGeometry(curve, 16, 0.16, 6, false), hitMat);
-        hitTube.userData['linkKey'] = link.key;
-        this.dynamicGroup.add(hitTube);
-        this.linkHitTargets.push(hitTube);
-
-        const hitOrb = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 10), hitMat.clone());
+        const hitOrb = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 10), hitMat);
         hitOrb.position.copy(apex);
         hitOrb.userData['linkKey'] = link.key;
         hitOrb.userData['isBead'] = true;
