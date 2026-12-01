@@ -294,11 +294,7 @@ const SEASON_MONTHS: Array<{ m: number | null; label: string }> = [
         <div
           #viewport
           class="w-full h-full touch-none"
-          [class.cursor-crosshair]="!!planner.activeBrushSpeciesId()"
-          [class.cursor-grabbing]="!!draggingUid()"
-          [class.cursor-move]="!planner.activeBrushSpeciesId() && !draggingUid() && hoveringSelected()"
-          [class.cursor-pointer]="!planner.activeBrushSpeciesId() && !draggingUid() && !hoveringSelected() && (!!hoveredLinkKey() || !!hoveredPlantUid())"
-          [class.cursor-grab]="!planner.activeBrushSpeciesId() && !draggingUid() && !hoveringSelected() && !hoveredLinkKey() && !hoveredPlantUid()"
+          [style.cursor]="viewportCursor()"
           (pointerdown)="onPointerDown($event)"
           (pointermove)="onPointerMove($event)"
           (pointerup)="onPointerUp($event)"
@@ -694,6 +690,14 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
   readonly selectedLinkKey = signal<string | null>(null);
   private readonly hoverYardPos = signal<{ x: number; y: number } | null>(null);
 
+  readonly viewportCursor = computed<string>(() => {
+    if (this.planner.activeBrushSpeciesId()) return 'crosshair';
+    if (this.draggingUid()) return 'grabbing';
+    if (this.hoveringSelected()) return 'move';
+    if (this.hoveredLinkKey() || this.hoveredPlantUid()) return 'pointer';
+    return 'grab';
+  });
+
   readonly selectedSpec = computed(() => {
     const plant = this.planner.selectedPlant();
     if (!plant) return null;
@@ -1071,6 +1075,16 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
 
     if (!this.planner.activeBrushSpeciesId()) {
       if (this.hoverYardPos() !== null) this.hoverYardPos.set(null);
+      // Do not flicker hover targets while orbiting or panning with a mouse button held
+      if (event.buttons !== 0) {
+        if (this.hoveredPlantUid()) this.hoveredPlantUid.set(null);
+        if (this.hoveredLinkKey()) this.hoveredLinkKey.set(null);
+        if (this.hoveringSelected()) this.hoveringSelected.set(false);
+        this.applyHoverVisuals();
+        this.renderer.domElement.style.cursor = 'grabbing';
+        return;
+      }
+
       const picked = this.pickInteractiveTarget(event);
       const selUid = this.planner.selectedPlantUid();
       const nextPlant = picked?.type === 'plant' ? picked.uid : null;
@@ -1084,6 +1098,7 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
         this.hoveredLinkKey.set(nextLink);
       }
       this.applyHoverVisuals();
+      this.renderer.domElement.style.cursor = this.viewportCursor();
       return;
     }
 
@@ -1091,6 +1106,7 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
     if (this.hoveredPlantUid()) this.hoveredPlantUid.set(null);
     if (this.hoveredLinkKey()) this.hoveredLinkKey.set(null);
     this.applyHoverVisuals();
+    this.renderer.domElement.style.cursor = 'crosshair';
     const hit = this.raycastGround(event);
     this.hoverYardPos.set(hit);
   }
@@ -1101,6 +1117,9 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
     this.hoveredPlantUid.set(null);
     this.hoveredLinkKey.set(null);
     this.applyHoverVisuals();
+    if (this.renderer) {
+      this.renderer.domElement.style.cursor = 'grab';
+    }
   }
 
   onPointerUp(event: PointerEvent): void {
@@ -1546,7 +1565,9 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
       label.userData['uid'] = p.uid;
       label.userData['isPriorityTarget'] = true;
       group.add(label);
-      this.interactiveTargets.push(label);
+      if (baseLabelVisible) {
+        this.interactiveTargets.push(label);
+      }
 
       this.dynamicGroup.add(group);
       this.billboards.push({
@@ -1645,7 +1666,7 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
           opacity: 0,
           depthWrite: false,
         });
-        const hitOrb = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 10), hitMat);
+        const hitOrb = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 10), hitMat);
         hitOrb.position.copy(apex);
         hitOrb.userData['linkKey'] = link.key;
         hitOrb.userData['isBead'] = true;
