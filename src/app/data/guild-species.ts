@@ -1,5 +1,16 @@
 export type ClimateZone = 'central-eu' | 'maritime' | 'mediterranean';
 
+export type UnitSystem = 'm' | 'ft';
+
+export type SoilType = 'loam' | 'clay' | 'sandy' | 'acidic';
+
+export const SOIL_META: Record<SoilType, { label: string; note: string }> = {
+  loam: { label: 'Balanced Loam', note: 'Rich, well-draining garden soil (pH 6.2–7.0)' },
+  clay: { label: 'Heavy Clay', note: 'Holds water; Mediterranean herbs need raised mounds/grit' },
+  sandy: { label: 'Dry Sandy', note: 'Fast-draining; moisture-lovers need extra woodchip mulch' },
+  acidic: { label: 'Acidic Forest', note: 'pH 4.8–5.8; ideal for woodland berries & pine-needle mulch' },
+};
+
 export type PlotShape = 'circle' | 'row' | 'multi';
 
 export const PLOT_SHAPE_META: Record<

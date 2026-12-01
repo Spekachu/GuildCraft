@@ -74,6 +74,24 @@ const SEASON_MONTHS: Array<{ m: number | null; label: string }> = [
         <div class="flex flex-wrap items-center gap-1">
           <button
             type="button"
+            (click)="planner.undo()"
+            [disabled]="!planner.canUndo()"
+            class="px-2 py-1 rounded-lg font-medium border bg-white text-[#2b4234] border-[#dce4de] hover:bg-[#f4f7f5] disabled:opacity-35 transition-colors text-[11px]"
+            title="Undo (Ctrl+Z)"
+          >
+            ↶
+          </button>
+          <button
+            type="button"
+            (click)="planner.redo()"
+            [disabled]="!planner.canRedo()"
+            class="px-2 py-1 rounded-lg font-medium border bg-white text-[#2b4234] border-[#dce4de] hover:bg-[#f4f7f5] disabled:opacity-35 transition-colors text-[11px]"
+            title="Redo (Ctrl+Shift+Z)"
+          >
+            ↷
+          </button>
+          <button
+            type="button"
             (click)="panMode.set(!panMode())"
             class="px-2 py-1 rounded-lg font-medium border transition-colors text-[11px]"
             [class]="
@@ -147,6 +165,32 @@ const SEASON_MONTHS: Array<{ m: number | null; label: string }> = [
             title="Show or hide plant name labels (selected plant always shows its label)"
           >
             Labels
+          </button>
+          <button
+            type="button"
+            (click)="planner.showPath.set(!planner.showPath())"
+            class="px-2 py-1 rounded-lg font-medium border transition-colors text-[11px]"
+            [class]="
+              planner.showPath()
+                ? 'bg-[#e3f1ea] text-[#145334] border-[#a9d4be]'
+                : 'bg-white text-[#56695d] border-[#dce4de]'
+            "
+            title="Show a stepping-stone harvest access path"
+          >
+            Path
+          </button>
+          <button
+            type="button"
+            (click)="planner.showNorthWall.set(!planner.showNorthWall())"
+            class="px-2 py-1 rounded-lg font-medium border transition-colors text-[11px]"
+            [class]="
+              planner.showNorthWall()
+                ? 'bg-[#e3f1ea] text-[#145334] border-[#a9d4be]'
+                : 'bg-white text-[#56695d] border-[#dce4de]'
+            "
+            title="Show a timber windbreak fence/wall along the North edge"
+          >
+            Wall
           </button>
           <button
             type="button"
@@ -351,6 +395,28 @@ const SEASON_MONTHS: Array<{ m: number | null; label: string }> = [
           }
         </div>
 
+        <!-- Growth / Maturity Time Slider -->
+        <div class="flex items-center gap-1 overflow-x-auto">
+          <span class="font-mono text-[10px] uppercase tracking-wider text-[#56695d] font-semibold shrink-0">
+            Growth:
+          </span>
+          @for (yr of maturityYears; track yr.value) {
+            @let active = planner.maturityYear() === yr.value;
+            <button
+              type="button"
+              (click)="planner.maturityYear.set(yr.value)"
+              class="px-2 py-0.5 rounded-full text-[11px] font-medium transition-colors shrink-0"
+              [class]="
+                active
+                  ? 'bg-[#2c5e3f] text-white font-semibold shadow-sm'
+                  : 'bg-white text-[#4c5f53] border border-[#dce4de] hover:bg-[#eef4f0]'
+              "
+            >
+              {{ yr.label }}
+            </button>
+          }
+        </div>
+
         <!-- Harvest Month Scrubber -->
         <div class="flex items-center gap-1 overflow-x-auto">
           <span class="font-mono text-[10px] uppercase tracking-wider text-[#56695d] font-semibold shrink-0">
@@ -411,6 +477,12 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
   readonly groundStyles: GroundStyle[] = ['woodchips', 'meadow', 'humus', 'gravel'];
   readonly plotShapeMeta = PLOT_SHAPE_META;
   readonly plotShapes: PlotShape[] = ['circle', 'row', 'multi'];
+  readonly maturityYears = [
+    { value: 1, label: 'Yr 1' },
+    { value: 3, label: 'Yr 3' },
+    { value: 5, label: 'Yr 5' },
+    { value: 8, label: 'Mature' },
+  ];
   readonly zoomPlate = output<GuildSpecies>();
 
   readonly autoRotate = signal(false);
@@ -494,8 +566,11 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
       const selectedUid = this.planner.selectedPlantUid();
       const links = this.planner.spatialLinks();
       const activeMonth = this.planner.activeMonth();
-      // Track shape so plant coordinates re-center cleanly when shape changes
+      // Track shape, custom dimensions, and maturity year so scene rebuilds smoothly
       this.planner.plotShape();
+      this.planner.customWidth();
+      this.planner.customHeight();
+      this.planner.maturityYear();
 
       if (this.initialized) {
         this.rebuildSceneContents(
@@ -513,6 +588,10 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
     effect(() => {
       const shape = this.planner.plotShape();
       const style = this.planner.groundStyle();
+      this.planner.customWidth();
+      this.planner.customHeight();
+      this.planner.showPath();
+      this.planner.showNorthWall();
       if (this.initialized) {
         this.buildTurntablePedestal(shape, style);
       }
@@ -634,6 +713,7 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
     if (!this.planner.activeBrushSpeciesId() && this.planner.selectedPlantUid()) {
       const hitUid = this.raycastPlantTarget(event);
       if (hitUid && hitUid === this.planner.selectedPlantUid()) {
+        this.planner.recordSnapshot();
         this.draggingUid.set(hitUid);
         this.controls.enabled = false;
         this.autoRotate.set(false);
@@ -874,10 +954,50 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
       shadowPlane.position.y = -1.0;
       this.pedestalGroup.add(shadowPlane);
     }
+
+    // Optional Stepping-Stone Harvest Access Path (South edge -> center)
+    if (this.planner.showPath()) {
+      const stoneMat = new THREE.MeshStandardMaterial({ color: 0xc9c2b2, roughness: 0.92 });
+      const steps = shape === 'row' ? 5 : 7;
+      const startZ = shape === 'circle' ? 4.8 : this.halfH - 0.15;
+      const endZ = shape === 'row' ? -0.4 : 0.6;
+      for (let i = 0; i < steps; i++) {
+        const t = i / Math.max(1, steps - 1);
+        const z = startZ + (endZ - startZ) * t;
+        const x = Math.sin(t * Math.PI * 1.1) * 0.55;
+        const r = 0.24 + (i % 2) * 0.05;
+        const paver = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 1.06, 0.05, 10), stoneMat);
+        paver.position.set(x, 0.025, z);
+        paver.scale.set(1.2, 1, 0.85);
+        paver.rotation.y = i * 0.6;
+        this.pedestalGroup.add(paver);
+      }
+    }
+
+    // Optional Rustic Timber Windbreak Fence / Sun-Trap Wall along the North Edge
+    if (this.planner.showNorthWall()) {
+      const postMat = new THREE.MeshStandardMaterial({ color: 0x6f573d, roughness: 0.9 });
+      const slatMat = new THREE.MeshStandardMaterial({ color: 0x8a6f50, roughness: 0.88 });
+      const fenceWidth = shape === 'circle' ? 7.6 : this.planner.yardWidth + 0.2;
+      const fenceZ = shape === 'circle' ? -4.35 : -this.halfH - 0.22;
+      const postCount = Math.max(4, Math.round(fenceWidth / 1.8) + 1);
+
+      for (let i = 0; i < postCount; i++) {
+        const px = -fenceWidth / 2 + (i / (postCount - 1)) * fenceWidth;
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.85, 0.14), postMat);
+        post.position.set(px, 0.92, fenceZ);
+        this.pedestalGroup.add(post);
+      }
+      for (const railY of [0.42, 0.96, 1.5]) {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(fenceWidth, 0.16, 0.06), slatMat);
+        rail.position.set(0, railY, fenceZ);
+        this.pedestalGroup.add(rail);
+      }
+    }
   }
 
   private getGroundTexture(style: GroundStyle, shape: PlotShape): THREE.CanvasTexture {
-    const cacheKey = `${style}_${shape}`;
+    const cacheKey = `${style}_${shape}_${this.planner.yardWidth}x${this.planner.yardHeight}`;
     const cached = this.groundTextureCache.get(cacheKey);
     if (cached) return cached;
 
@@ -1224,7 +1344,9 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
       }
 
       if (showShade && spec.castsShade) {
-        const shadeGeo = new THREE.CircleGeometry(spec.radiusMeters * 0.95, 40);
+        const mScale = this.planner.getMaturityScale(spec.layer);
+        const shadeR = spec.radiusMeters * mScale;
+        const shadeGeo = new THREE.CircleGeometry(shadeR * 0.95, 40);
         const shadeMat = new THREE.MeshBasicMaterial({
           color: 0x3b5870,
           transparent: true,
@@ -1234,7 +1356,7 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
         const shadeMesh = new THREE.Mesh(shadeGeo, shadeMat);
         shadeMesh.rotation.x = -Math.PI / 2;
         shadeMesh.scale.set(1, 1.25, 1);
-        shadeMesh.position.set(wx, 0.01, wz - spec.radiusMeters * 0.72);
+        shadeMesh.position.set(wx, 0.01, wz - shadeR * 0.72);
         this.dynamicGroup.add(shadeMesh);
       }
     }
@@ -1247,7 +1369,7 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
       const isSelected = p.uid === selectedUid;
       const isInHarvest = activeMonth !== null && spec.harvestMonths.includes(activeMonth);
       const isSeasonDimmed = activeMonth !== null && !isInHarvest;
-      const height = this.getBillboardHeight(spec);
+      const height = this.getBillboardHeight(spec) * this.planner.getMaturityScale(spec.layer);
 
       const group = new THREE.Group();
       group.position.set(wx, 0, wz);

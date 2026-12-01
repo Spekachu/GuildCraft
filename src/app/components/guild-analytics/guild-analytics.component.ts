@@ -44,7 +44,7 @@ import {
                 <p class="text-xs text-[#4b5f53] mt-0.5">{{ spec.shortNote }}</p>
                 <div class="mt-2 flex flex-wrap gap-1.5 font-mono text-[10px]">
                   <span class="px-2 py-0.5 rounded bg-[#f0f5f1] text-[#284533] border border-[#dce6de]">
-                    Mature width: {{ (spec.radiusMeters * 2).toFixed(1) }}m (circle on map)
+                    Mature width: {{ planner.formatLength(spec.radiusMeters * 2) }}
                   </span>
                   <span class="px-2 py-0.5 rounded bg-[#fdf6e7] text-[#7c5312] border border-[#ecd9b0] capitalize">
                     Prefers: {{ spec.sunNeed }} sun

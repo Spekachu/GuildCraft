@@ -5,12 +5,15 @@ import {
   GUILD_PRESETS,
   GUILD_SPECIES,
   GroundStyle,
+  GuildSpecies,
   PLOT_SHAPE_META,
   PRESET_LAYOUTS,
   PlacedPlant,
   PlotShape,
   SPECIES_BY_ID,
+  SoilType,
   SpatialLink,
+  UnitSystem,
 } from '../data/guild-species';
 
 const STORAGE_KEY = 'guildcraft_layout_v1';
@@ -25,17 +28,31 @@ export interface SavedGuild {
   plants: Array<{ speciesId: string; x: number; y: number }>;
 }
 
+export interface NurseryListItem {
+  spec: GuildSpecies;
+  count: number;
+  plantingTip: string;
+}
+
 @Injectable({ providedIn: 'root' })
 export class GuildPlannerService {
   readonly plotShape = signal<PlotShape>('circle');
+  readonly customWidth = signal<number | null>(null);
+  readonly customHeight = signal<number | null>(null);
 
   get yardWidth(): number {
-    return PLOT_SHAPE_META[this.plotShape()].width;
+    return this.customWidth() ?? PLOT_SHAPE_META[this.plotShape()].width;
   }
 
   get yardHeight(): number {
-    return PLOT_SHAPE_META[this.plotShape()].height;
+    return this.customHeight() ?? PLOT_SHAPE_META[this.plotShape()].height;
   }
+
+  readonly unit = signal<UnitSystem>('m');
+  readonly soilType = signal<SoilType>('loam');
+  readonly maturityYear = signal<number>(8); // 1, 3, 5, 8 (mature)
+  readonly showPath = signal<boolean>(false);
+  readonly showNorthWall = signal<boolean>(false);
 
   readonly climate = signal<ClimateZone>('central-eu');
   readonly groundStyle = signal<GroundStyle>('woodchips');
@@ -50,6 +67,64 @@ export class GuildPlannerService {
   readonly plants = signal<PlacedPlant[]>(this.loadInitialPlants());
   readonly savedGuilds = signal<SavedGuild[]>(this.loadSavedGuilds());
   private uidCounter = 100;
+
+  // Undo / Redo history stacks
+  private readonly undoStack = signal<PlacedPlant[][]>([]);
+  private readonly redoStack = signal<PlacedPlant[][]>([]);
+  readonly canUndo = computed(() => this.undoStack().length > 0);
+  readonly canRedo = computed(() => this.redoStack().length > 0);
+
+  formatLength(meters: number): string {
+    if (this.unit() === 'ft') {
+      return `${(meters * 3.28084).toFixed(1)} ft`;
+    }
+    return `${meters.toFixed(1)} m`;
+  }
+
+  formatBedDimensions(): string {
+    if (this.unit() === 'ft') {
+      const w = Math.round(this.yardWidth * 3.28084);
+      const h = Math.round(this.yardHeight * 3.28084);
+      return `${w}ft × ${h}ft`;
+    }
+    return `${this.yardWidth}m × ${this.yardHeight}m`;
+  }
+
+  getMaturityScale(layer: number): number {
+    const yr = this.maturityYear();
+    if (yr >= 8) return 1.0;
+    if (layer <= 2) {
+      return yr === 1 ? 0.42 : yr === 3 ? 0.68 : 0.86;
+    }
+    if (layer === 3 || layer === 7) {
+      return yr === 1 ? 0.56 : yr === 3 ? 0.8 : 0.94;
+    }
+    return yr === 1 ? 0.78 : yr === 3 ? 0.94 : 1.0;
+  }
+
+  readonly nurseryList = computed<NurseryListItem[]>(() => {
+    const counts = new Map<string, number>();
+    for (const p of this.plants()) {
+      counts.set(p.speciesId, (counts.get(p.speciesId) ?? 0) + 1);
+    }
+    const items: NurseryListItem[] = [];
+    for (const [id, count] of counts.entries()) {
+      const spec = SPECIES_BY_ID[id];
+      if (!spec) continue;
+      let plantingTip = `Space ~${this.formatLength(spec.radiusMeters * 2)} wide · ${spec.sunNeed} sun.`;
+      if (spec.id === 'comfrey') {
+        plantingTip = 'Ask for sterile Bocking 14 root cuttings so it will not self-seed invasively.';
+      } else if (spec.layer <= 2) {
+        plantingTip = `Bare-root dormant planting (late autumn or early spring). Keep ${this.formatLength(0.6)} clear around trunk.`;
+      } else if (spec.sunNeed === 'shade') {
+        plantingTip = 'Plant on the cool North side of trees under dappled leaf mulch.';
+      } else if (spec.id === 'lavender' || spec.id === 'rosemary') {
+        plantingTip = 'Plant on sunny southern edge; add coarse grit if planting in clay soil.';
+      }
+      items.push({ spec, count, plantingTip });
+    }
+    return items.sort((a, b) => a.spec.layer - b.spec.layer || a.spec.name.localeCompare(b.spec.name));
+  });
 
   readonly activePreset = computed(() => {
     const id = this.activePresetId();
@@ -246,6 +321,34 @@ export class GuildPlannerService {
           });
         }
       }
+
+      // 7. Site Soil Compatibility checks
+      const soil = this.soilType();
+      if (soil === 'clay' && (specA.id === 'lavender' || specA.id === 'rosemary')) {
+        links.push({
+          fromUid: a.uid,
+          toUid: a.uid,
+          kind: 'warning',
+          label: `${specA.name} dislikes wet clay — plant on a raised mound with coarse gravel`,
+        });
+      } else if (
+        soil === 'sandy' &&
+        (specA.id === 'wild_garlic' || specA.id === 'rhubarb' || specA.id === 'black_currant')
+      ) {
+        links.push({
+          fromUid: a.uid,
+          toUid: a.uid,
+          kind: 'warning',
+          label: `${specA.name} dries out in sandy soil — add thick woodchip mulch & compost`,
+        });
+      } else if (soil === 'acidic' && specA.id === 'lavender') {
+        links.push({
+          fromUid: a.uid,
+          toUid: a.uid,
+          kind: 'warning',
+          label: `${specA.name} prefers neutral-to-alkaline soil — lime lightly around its roots`,
+        });
+      }
     }
 
     return links;
@@ -431,7 +534,38 @@ export class GuildPlannerService {
     return `g_${Date.now()}_${this.uidCounter++}`;
   }
 
+  recordSnapshot(): void {
+    const snap = this.plants().map((p) => ({ ...p }));
+    this.undoStack.update((s) => [...s.slice(-29), snap]);
+    this.redoStack.set([]);
+  }
+
+  undo(): void {
+    const stack = this.undoStack();
+    if (stack.length === 0) return;
+    const prev = stack[stack.length - 1];
+    const curr = this.plants().map((p) => ({ ...p }));
+    this.undoStack.set(stack.slice(0, -1));
+    this.redoStack.update((r) => [...r.slice(-29), curr]);
+    this.plants.set(prev);
+    this.selectedPlantUid.set(null);
+    this.persist();
+  }
+
+  redo(): void {
+    const stack = this.redoStack();
+    if (stack.length === 0) return;
+    const next = stack[stack.length - 1];
+    const curr = this.plants().map((p) => ({ ...p }));
+    this.redoStack.set(stack.slice(0, -1));
+    this.undoStack.update((u) => [...u.slice(-29), curr]);
+    this.plants.set(next);
+    this.selectedPlantUid.set(null);
+    this.persist();
+  }
+
   placePlant(speciesId: string, x: number, y: number, keepBrush = false): void {
+    this.recordSnapshot();
     const clampedX = Math.max(0.5, Math.min(this.yardWidth - 0.5, Number(x.toFixed(2))));
     const clampedY = Math.max(0.5, Math.min(this.yardHeight - 0.5, Number(y.toFixed(2))));
     const uid = this.nextUid();
@@ -453,6 +587,7 @@ export class GuildPlannerService {
   }
 
   removePlant(uid: string): void {
+    this.recordSnapshot();
     this.plants.update((list) => list.filter((p) => p.uid !== uid));
     if (this.selectedPlantUid() === uid) {
       this.selectedPlantUid.set(null);
@@ -461,13 +596,15 @@ export class GuildPlannerService {
   }
 
   setPlotShape(shape: PlotShape): void {
+    this.recordSnapshot();
     const oldW = this.yardWidth;
     const oldH = this.yardHeight;
+    this.customWidth.set(null);
+    this.customHeight.set(null);
     this.plotShape.set(shape);
     const newW = this.yardWidth;
     const newH = this.yardHeight;
 
-    // Re-center horizontally and clamp vertically so existing plants stay nicely on the bed
     const dx = (newW - oldW) * 0.5;
     const dy = (newH - oldH) * 0.5;
     this.plants.update((list) =>
@@ -480,7 +617,32 @@ export class GuildPlannerService {
     this.persist();
   }
 
+  setCustomDimensions(widthMeters: number, heightMeters: number): void {
+    const w = Math.max(5, Math.min(20, Math.round(widthMeters)));
+    const h = Math.max(4, Math.min(14, Math.round(heightMeters)));
+    const oldW = this.yardWidth;
+    const oldH = this.yardHeight;
+    if (this.plotShape() === 'circle') {
+      this.plotShape.set('multi');
+    }
+    this.customWidth.set(w);
+    this.customHeight.set(h);
+    const dx = (w - oldW) * 0.5;
+    const dy = (h - oldH) * 0.5;
+    this.plants.update((list) =>
+      list.map((p) => ({
+        ...p,
+        x: Number(Math.max(0.6, Math.min(w - 0.6, p.x + dx)).toFixed(2)),
+        y: Number(Math.max(0.6, Math.min(h - 0.6, p.y + dy)).toFixed(2)),
+      }))
+    );
+    this.persist();
+  }
+
   loadPreset(key: string): void {
+    this.recordSnapshot();
+    this.customWidth.set(null);
+    this.customHeight.set(null);
     if (key === 'blank') {
       this.plants.set([]);
       this.selectedPlantUid.set(null);
