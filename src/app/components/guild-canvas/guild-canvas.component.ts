@@ -15,7 +15,7 @@ const SCALE = 80; // 80px per meter -> 10m x 8m = 800 x 640
       <div class="px-4 py-3 border-b border-[#e5ebe6] bg-[#f8faf8] flex flex-wrap items-center justify-between gap-2 text-xs">
         <div class="flex items-center gap-3">
           <span class="font-mono text-[11px] font-semibold text-[#1b6b43]">
-            10m × 8m Yard Plan
+            {{ planner.yardWidth }}m × {{ planner.yardHeight }}m Yard Plan
           </span>
           <span class="text-[#56695d] hidden sm:inline">
             Hover to check placement · Click to plant · Drag to move
@@ -117,7 +117,7 @@ const SCALE = 80; // 80px per meter -> 10m x 8m = 800 x 640
       <div class="relative bg-[#eff4ee] select-none touch-none">
         <svg
           #svgEl
-          viewBox="0 0 800 640"
+          [attr.viewBox]="'0 0 ' + planner.yardWidth * scale + ' ' + planner.yardHeight * scale"
           class="w-full h-auto block"
           [class.cursor-crosshair]="!!planner.activeBrushSpeciesId()"
           [class.cursor-default]="!planner.activeBrushSpeciesId()"
@@ -164,17 +164,17 @@ const SCALE = 80; // 80px per meter -> 10m x 8m = 800 x 640
           </defs>
 
           <!-- Ground Surface Base + Pattern + 1m Grid -->
-          <rect x="0" y="0" width="800" height="640" [attr.fill]="groundMeta[planner.groundStyle()].bgHex" />
-          <rect x="0" y="0" width="800" height="640" [attr.fill]="'url(#pat_' + planner.groundStyle() + ')'" />
-          <rect x="0" y="0" width="800" height="640" fill="url(#yardGrid)" />
+          <rect x="0" y="0" [attr.width]="planner.yardWidth * scale" [attr.height]="planner.yardHeight * scale" [attr.fill]="groundMeta[planner.groundStyle()].bgHex" />
+          <rect x="0" y="0" [attr.width]="planner.yardWidth * scale" [attr.height]="planner.yardHeight * scale" [attr.fill]="'url(#pat_' + planner.groundStyle() + ')'" />
+          <rect x="0" y="0" [attr.width]="planner.yardWidth * scale" [attr.height]="planner.yardHeight * scale" fill="url(#yardGrid)" />
           <!-- Warm Southern Sun Band -->
-          <rect x="0" y="570" width="800" height="70" fill="url(#sunEdge)" pointer-events="none" />
+          <rect x="0" [attr.y]="planner.yardHeight * scale - 70" [attr.width]="planner.yardWidth * scale" height="70" fill="url(#sunEdge)" pointer-events="none" />
 
           <!-- Compass & Sun Direction Labels -->
-          <text x="400" y="22" text-anchor="middle" fill="#637a6c" font-size="11" font-family="JetBrains Mono, monospace">
+          <text [attr.x]="(planner.yardWidth * scale) / 2" y="22" text-anchor="middle" fill="#637a6c" font-size="11" font-family="JetBrains Mono, monospace">
             NORTH · COOL SHADE SIDE
           </text>
-          <text x="400" y="626" text-anchor="middle" fill="#9c6c12" font-size="11" font-weight="600" font-family="JetBrains Mono, monospace">
+          <text [attr.x]="(planner.yardWidth * scale) / 2" [attr.y]="planner.yardHeight * scale - 14" text-anchor="middle" fill="#9c6c12" font-size="11" font-weight="600" font-family="JetBrains Mono, monospace">
             ☀ SOUTH · PRIMARY SUNLIGHT DIRECTION
           </text>
 

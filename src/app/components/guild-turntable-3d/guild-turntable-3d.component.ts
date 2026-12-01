@@ -19,7 +19,9 @@ import {
   GROUND_META,
   GroundStyle,
   GuildSpecies,
+  PLOT_SHAPE_META,
   PlacedPlant,
+  PlotShape,
   SPECIES_BY_ID,
 } from '../../data/guild-species';
 
@@ -278,10 +280,33 @@ const SEASON_MONTHS: Array<{ m: number | null; label: string }> = [
         }
       </div>
 
-      <!-- Ground Surface & Season Harvest Scrubber Bar -->
+      <!-- Plot Shape, Ground Surface & Season Harvest Scrubber Bar -->
       <div class="px-3 py-2 border-t border-[#e5ebe6] bg-[#f8faf8] flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <!-- Plot Shape Switcher -->
+        <div class="flex items-center gap-1 overflow-x-auto">
+          <span class="font-mono text-[10px] uppercase tracking-wider text-[#56695d] font-semibold shrink-0">
+            Shape:
+          </span>
+          @for (sh of plotShapes; track sh) {
+            @let active = planner.plotShape() === sh;
+            <button
+              type="button"
+              (click)="planner.setPlotShape(sh)"
+              [title]="plotShapeMeta[sh].note"
+              class="px-2 py-0.5 rounded-full text-[11px] font-medium transition-colors shrink-0"
+              [class]="
+                active
+                  ? 'bg-[#1b6b43] text-white font-semibold shadow-sm'
+                  : 'bg-white text-[#4c5f53] border border-[#dce4de] hover:bg-[#eef4f0]'
+              "
+            >
+              {{ plotShapeMeta[sh].label }}
+            </button>
+          }
+        </div>
+
         <!-- Ground Mulch / Soil Texture Switcher -->
-        <div class="flex items-center gap-1.5 overflow-x-auto">
+        <div class="flex items-center gap-1 overflow-x-auto">
           <span class="font-mono text-[10px] uppercase tracking-wider text-[#56695d] font-semibold shrink-0">
             Ground:
           </span>
@@ -291,7 +316,7 @@ const SEASON_MONTHS: Array<{ m: number | null; label: string }> = [
               type="button"
               (click)="planner.groundStyle.set(g)"
               [title]="groundMeta[g].note"
-              class="px-2 py-0.5 rounded-full text-[11px] font-medium transition-colors shrink-0 flex items-center gap-1.5"
+              class="px-2 py-0.5 rounded-full text-[11px] font-medium transition-colors shrink-0 flex items-center gap-1"
               [class]="
                 active
                   ? 'bg-[#14261c] text-white font-semibold shadow-sm'
@@ -308,7 +333,7 @@ const SEASON_MONTHS: Array<{ m: number | null; label: string }> = [
         </div>
 
         <!-- Harvest Month Scrubber -->
-        <div class="flex items-center gap-1.5 overflow-x-auto">
+        <div class="flex items-center gap-1 overflow-x-auto">
           <span class="font-mono text-[10px] uppercase tracking-wider text-[#56695d] font-semibold shrink-0">
             Harvest:
           </span>
@@ -365,6 +390,8 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
   readonly seasonMonths = SEASON_MONTHS;
   readonly groundMeta = GROUND_META;
   readonly groundStyles: GroundStyle[] = ['woodchips', 'meadow', 'humus', 'gravel'];
+  readonly plotShapeMeta = PLOT_SHAPE_META;
+  readonly plotShapes: PlotShape[] = ['circle', 'row', 'multi'];
   readonly zoomPlate = output<GuildSpecies>();
 
   readonly autoRotate = signal(false);
@@ -414,8 +441,9 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
 
   private groundHitMesh!: THREE.Mesh;
   private topDiscMat!: THREE.MeshStandardMaterial;
-  private groundTextureCache = new Map<GroundStyle, THREE.CanvasTexture>();
+  private groundTextureCache = new Map<string, THREE.CanvasTexture>();
   private moveHandleTexture?: THREE.CanvasTexture;
+  private pedestalGroup = new THREE.Group();
   private dynamicGroup = new THREE.Group();
   private ghostGroup = new THREE.Group();
   private billboards: BillboardEntry[] = [];
@@ -429,8 +457,13 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
   private pointerDownPos = { x: 0, y: 0 };
   private initialized = false;
 
-  private readonly halfW = 5;
-  private readonly halfH = 4;
+  private get halfW(): number {
+    return this.planner.yardWidth * 0.5;
+  }
+
+  private get halfH(): number {
+    return this.planner.yardHeight * 0.5;
+  }
 
   constructor() {
     effect(() => {
@@ -441,6 +474,8 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
       const selectedUid = this.planner.selectedPlantUid();
       const links = this.planner.spatialLinks();
       const activeMonth = this.planner.activeMonth();
+      // Track shape so plant coordinates re-center cleanly when shape changes
+      this.planner.plotShape();
 
       if (this.initialized) {
         this.rebuildSceneContents(
@@ -456,10 +491,10 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
     });
 
     effect(() => {
+      const shape = this.planner.plotShape();
       const style = this.planner.groundStyle();
-      if (this.initialized && this.topDiscMat) {
-        this.topDiscMat.map = this.getGroundTexture(style);
-        this.topDiscMat.needsUpdate = true;
+      if (this.initialized) {
+        this.buildTurntablePedestal(shape, style);
       }
     });
 
@@ -510,9 +545,10 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
 
   ngAfterViewInit(): void {
     this.initThree();
-    this.buildTurntablePedestal();
+    this.scene.add(this.pedestalGroup);
     this.scene.add(this.dynamicGroup);
     this.scene.add(this.ghostGroup);
+    this.buildTurntablePedestal(this.planner.plotShape(), this.planner.groundStyle());
     this.initialized = true;
 
     this.rebuildSceneContents(
@@ -532,6 +568,7 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
     cancelAnimationFrame(this.animFrameId);
     this.resizeObserver?.disconnect();
     this.controls?.dispose();
+    this.clearGroup(this.pedestalGroup);
     this.clearGroup(this.dynamicGroup);
     this.clearGroup(this.ghostGroup);
     this.textureCache.forEach((t) => t.dispose());
@@ -545,11 +582,12 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
   snapCamera(preset: 'diorama' | 'top'): void {
     if (!this.camera || !this.controls) return;
     this.autoRotate.set(false);
+    const isWide = this.planner.plotShape() !== 'circle';
     if (preset === 'top') {
-      this.camera.position.set(0, 12.8, 0.01);
+      this.camera.position.set(0, isWide ? 15.8 : 12.8, 0.01);
       this.controls.target.set(0, 0, 0);
     } else {
-      this.camera.position.set(0, 6.2, 9.6);
+      this.camera.position.set(0, isWide ? 7.2 : 6.2, isWide ? 12.6 : 9.6);
       this.controls.target.set(0, 0.65, 0);
     }
     this.controls.update();
@@ -665,7 +703,7 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
     this.controls.dampingFactor = 0.06;
     this.controls.target.set(0, 0.65, 0);
     this.controls.minDistance = 4.2;
-    this.controls.maxDistance = 18;
+    this.controls.maxDistance = 24;
     this.controls.maxPolarAngle = Math.PI / 2 - 0.04;
     this.controls.minPolarAngle = 0.08;
     this.controls.autoRotateSpeed = 0.75;
@@ -687,65 +725,117 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
     this.resizeObserver.observe(container);
   }
 
-  private buildTurntablePedestal(): void {
-    const radius = 5.65;
+  private buildTurntablePedestal(shape: PlotShape, style: GroundStyle): void {
+    this.clearGroup(this.pedestalGroup);
 
-    const topGeo = new THREE.CircleGeometry(radius, 72);
+    const groundTex = this.getGroundTexture(style, shape);
     this.topDiscMat = new THREE.MeshStandardMaterial({
-      map: this.getGroundTexture(this.planner.groundStyle()),
+      map: groundTex,
       roughness: 0.94,
       metalness: 0.0,
     });
-    const topDisc = new THREE.Mesh(topGeo, this.topDiscMat);
-    topDisc.rotation.x = -Math.PI / 2;
-    topDisc.position.y = 0;
-    this.scene.add(topDisc);
-    this.groundHitMesh = topDisc;
 
-    const humus = new THREE.Mesh(
-      new THREE.CylinderGeometry(radius, radius * 0.995, 0.28, 72, 1, false),
-      new THREE.MeshStandardMaterial({ color: 0x5c4433, roughness: 0.95 })
-    );
-    humus.position.y = -0.145;
-    this.scene.add(humus);
+    if (shape === 'circle') {
+      const radius = 5.65;
+      const topDisc = new THREE.Mesh(new THREE.CircleGeometry(radius, 72), this.topDiscMat);
+      topDisc.rotation.x = -Math.PI / 2;
+      topDisc.position.y = 0;
+      this.pedestalGroup.add(topDisc);
+      this.groundHitMesh = topDisc;
 
-    const subsoil = new THREE.Mesh(
-      new THREE.CylinderGeometry(radius * 0.995, radius * 0.97, 0.48, 72, 1, false),
-      new THREE.MeshStandardMaterial({ color: 0x8f6949, roughness: 0.95 })
-    );
-    subsoil.position.y = -0.52;
-    this.scene.add(subsoil);
+      const humus = new THREE.Mesh(
+        new THREE.CylinderGeometry(radius, radius * 0.995, 0.28, 72, 1, false),
+        new THREE.MeshStandardMaterial({ color: 0x5c4433, roughness: 0.95 })
+      );
+      humus.position.y = -0.145;
+      this.pedestalGroup.add(humus);
 
-    const stone = new THREE.Mesh(
-      new THREE.CylinderGeometry(radius * 0.97, radius * 0.94, 0.22, 72, 1, false),
-      new THREE.MeshStandardMaterial({ color: 0xa4a99f, roughness: 0.9 })
-    );
-    stone.position.y = -0.87;
-    this.scene.add(stone);
+      const subsoil = new THREE.Mesh(
+        new THREE.CylinderGeometry(radius * 0.995, radius * 0.97, 0.48, 72, 1, false),
+        new THREE.MeshStandardMaterial({ color: 0x8f6949, roughness: 0.95 })
+      );
+      subsoil.position.y = -0.52;
+      this.pedestalGroup.add(subsoil);
 
-    const rim = new THREE.Mesh(
-      new THREE.TorusGeometry(radius, 0.045, 12, 72),
-      new THREE.MeshStandardMaterial({ color: 0x7a8f6a, roughness: 0.85 })
-    );
-    rim.rotation.x = Math.PI / 2;
-    rim.position.y = 0.01;
-    this.scene.add(rim);
+      const stone = new THREE.Mesh(
+        new THREE.CylinderGeometry(radius * 0.97, radius * 0.94, 0.22, 72, 1, false),
+        new THREE.MeshStandardMaterial({ color: 0xa4a99f, roughness: 0.9 })
+      );
+      stone.position.y = -0.87;
+      this.pedestalGroup.add(stone);
 
-    const shadowDisc = new THREE.Mesh(
-      new THREE.CircleGeometry(radius * 1.06, 64),
-      new THREE.MeshBasicMaterial({
-        color: 0x2c3829,
-        transparent: true,
-        opacity: 0.12,
-      })
-    );
-    shadowDisc.rotation.x = -Math.PI / 2;
-    shadowDisc.position.y = -1.0;
-    this.scene.add(shadowDisc);
+      const rim = new THREE.Mesh(
+        new THREE.TorusGeometry(radius, 0.045, 12, 72),
+        new THREE.MeshStandardMaterial({ color: 0x7a8f6a, roughness: 0.85 })
+      );
+      rim.rotation.x = Math.PI / 2;
+      rim.position.y = 0.01;
+      this.pedestalGroup.add(rim);
+
+      const shadowDisc = new THREE.Mesh(
+        new THREE.CircleGeometry(radius * 1.06, 64),
+        new THREE.MeshBasicMaterial({ color: 0x2c3829, transparent: true, opacity: 0.12 })
+      );
+      shadowDisc.rotation.x = -Math.PI / 2;
+      shadowDisc.position.y = -1.0;
+      this.pedestalGroup.add(shadowDisc);
+    } else {
+      // Rectangular 3D Soil Cross-Section Terrace (Long Row 14x5 or Multi-Guild 14x8)
+      const w = this.planner.yardWidth + 0.6;
+      const d = this.planner.yardHeight + 0.6;
+
+      const topPlane = new THREE.Mesh(new THREE.PlaneGeometry(w, d), this.topDiscMat);
+      topPlane.rotation.x = -Math.PI / 2;
+      topPlane.position.y = 0;
+      this.pedestalGroup.add(topPlane);
+      this.groundHitMesh = topPlane;
+
+      const humus = new THREE.Mesh(
+        new THREE.BoxGeometry(w, 0.28, d),
+        new THREE.MeshStandardMaterial({ color: 0x5c4433, roughness: 0.95 })
+      );
+      humus.position.y = -0.145;
+      this.pedestalGroup.add(humus);
+
+      const subsoil = new THREE.Mesh(
+        new THREE.BoxGeometry(w - 0.08, 0.48, d - 0.08),
+        new THREE.MeshStandardMaterial({ color: 0x8f6949, roughness: 0.95 })
+      );
+      subsoil.position.y = -0.52;
+      this.pedestalGroup.add(subsoil);
+
+      const stone = new THREE.Mesh(
+        new THREE.BoxGeometry(w - 0.22, 0.22, d - 0.22),
+        new THREE.MeshStandardMaterial({ color: 0xa4a99f, roughness: 0.9 })
+      );
+      stone.position.y = -0.87;
+      this.pedestalGroup.add(stone);
+
+      // Raised timber garden border rails
+      const railMat = new THREE.MeshStandardMaterial({ color: 0x7a6548, roughness: 0.88 });
+      const frontRail = new THREE.Mesh(new THREE.BoxGeometry(w + 0.08, 0.09, 0.08), railMat);
+      frontRail.position.set(0, 0.025, d / 2);
+      const backRail = frontRail.clone();
+      backRail.position.z = -d / 2;
+      const leftRail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.09, d + 0.08), railMat);
+      leftRail.position.set(-w / 2, 0.025, 0);
+      const rightRail = leftRail.clone();
+      rightRail.position.x = w / 2;
+      this.pedestalGroup.add(frontRail, backRail, leftRail, rightRail);
+
+      const shadowPlane = new THREE.Mesh(
+        new THREE.PlaneGeometry(w + 0.9, d + 0.9),
+        new THREE.MeshBasicMaterial({ color: 0x2c3829, transparent: true, opacity: 0.12 })
+      );
+      shadowPlane.rotation.x = -Math.PI / 2;
+      shadowPlane.position.y = -1.0;
+      this.pedestalGroup.add(shadowPlane);
+    }
   }
 
-  private getGroundTexture(style: GroundStyle): THREE.CanvasTexture {
-    const cached = this.groundTextureCache.get(style);
+  private getGroundTexture(style: GroundStyle, shape: PlotShape): THREE.CanvasTexture {
+    const cacheKey = `${style}_${shape}`;
+    const cached = this.groundTextureCache.get(cacheKey);
     if (cached) return cached;
 
     const size = 1024;
@@ -962,26 +1052,47 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
       ctx.fillRect(0, 0, size, size);
     }
 
-    // 4. Subtle concentric meter guide circles (1m..5m) & cardinal compass markings
-    const pxPerMeter = size / (5.65 * 2);
+    // 4. Subtle meter guides (concentric rings for Circle, 1m grid for Row / Multi-Guild) & compass markings
     const guideStroke =
       style === 'humus' ? 'rgba(255, 250, 240, 0.22)' : 'rgba(54, 78, 56, 0.20)';
     ctx.strokeStyle = guideStroke;
     ctx.lineWidth = 1.5;
-    for (let m = 1; m <= 5; m++) {
-      ctx.setLineDash(m === 2 || m === 4 ? [] : [8, 8]);
-      ctx.beginPath();
-      ctx.arc(cx, cy, m * pxPerMeter, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-    ctx.setLineDash([]);
 
-    ctx.beginPath();
-    ctx.moveTo(cx, 36);
-    ctx.lineTo(cx, size - 36);
-    ctx.moveTo(36, cy);
-    ctx.lineTo(size - 36, cy);
-    ctx.stroke();
+    if (shape === 'circle') {
+      const pxPerMeter = size / (5.65 * 2);
+      for (let m = 1; m <= 5; m++) {
+        ctx.setLineDash(m === 2 || m === 4 ? [] : [8, 8]);
+        ctx.beginPath();
+        ctx.arc(cx, cy, m * pxPerMeter, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.moveTo(cx, 36);
+      ctx.lineTo(cx, size - 36);
+      ctx.moveTo(36, cy);
+      ctx.lineTo(size - 36, cy);
+      ctx.stroke();
+    } else {
+      const cols = this.planner.yardWidth;
+      const rows = this.planner.yardHeight;
+      const stepX = size / (cols + 0.6);
+      const stepY = size / (rows + 0.6);
+      for (let c = 1; c < cols; c++) {
+        const gx = (c + 0.3) * stepX;
+        ctx.beginPath();
+        ctx.moveTo(gx, 0);
+        ctx.lineTo(gx, size);
+        ctx.stroke();
+      }
+      for (let r = 1; r < rows; r++) {
+        const gy = (r + 0.3) * stepY;
+        ctx.beginPath();
+        ctx.moveTo(0, gy);
+        ctx.lineTo(size, gy);
+        ctx.stroke();
+      }
+    }
 
     ctx.fillStyle = style === 'humus' ? 'rgba(255, 250, 240, 0.72)' : 'rgba(34, 62, 44, 0.62)';
     ctx.font = 'bold 28px monospace';
@@ -995,7 +1106,7 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
     const tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = 4;
-    this.groundTextureCache.set(style, tex);
+    this.groundTextureCache.set(cacheKey, tex);
     return tex;
   }
 

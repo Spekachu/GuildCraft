@@ -1,5 +1,31 @@
 export type ClimateZone = 'central-eu' | 'maritime' | 'mediterranean';
 
+export type PlotShape = 'circle' | 'row' | 'multi';
+
+export const PLOT_SHAPE_META: Record<
+  PlotShape,
+  { label: string; width: number; height: number; note: string }
+> = {
+  circle: {
+    label: 'Circle',
+    width: 10,
+    height: 8,
+    note: 'Classic single-guild circular turntable (10m × 8m)',
+  },
+  row: {
+    label: 'Long Row',
+    width: 14,
+    height: 5,
+    note: 'Fence-line hedgerow or alley-cropping strip (14m × 5m)',
+  },
+  multi: {
+    label: 'Multi-Guild',
+    width: 14,
+    height: 8,
+    note: 'Wide plot for 2–3 overlapping guilds & shared bridges (14m × 8m)',
+  },
+};
+
 export type GroundStyle = 'woodchips' | 'meadow' | 'humus' | 'gravel';
 
 export const GROUND_META: Record<
@@ -419,6 +445,7 @@ export interface GuildPreset {
   name: string;
   category: PresetCategory;
   climate: ClimateZone;
+  plotShape?: PlotShape;
   site: string;
   story: string;
   plants: Array<{ speciesId: string; x: number; y: number }>;
@@ -590,17 +617,19 @@ export const GUILD_PRESETS: GuildPreset[] = [
     name: 'Three-Tier Edible Privacy Hedge',
     category: 'Shade & Edge',
     climate: 'central-eu',
-    site: 'Property Border · Living Windbreak',
-    story: 'A dense, multi-layered living fence: Hazelnut, Autumn Olive, and Elderberry form a bird-friendly screen with Black Currant, Comfrey, and Strawberries lining the sunny front.',
+    plotShape: 'row',
+    site: 'Long Row (14m × 5m) · Living Windbreak',
+    story: 'A 14-meter layered fence-line hedgerow: Hazelnut, Autumn Olive, and Elderberry step down from the North back edge to Black Currant, Comfrey, Lavender, and Strawberries along the sunny South front.',
     plants: [
-      { speciesId: 'hazelnut', x: 2.6, y: 3.0 },
-      { speciesId: 'autumn_olive', x: 5.2, y: 2.9 },
-      { speciesId: 'elderberry', x: 7.7, y: 3.2 },
-      { speciesId: 'black_currant', x: 3.9, y: 4.5 },
-      { speciesId: 'comfrey', x: 6.3, y: 4.6 },
-      { speciesId: 'strawberry', x: 2.8, y: 5.1 },
-      { speciesId: 'clover', x: 5.1, y: 5.2 },
-      { speciesId: 'lavender', x: 7.4, y: 5.0 },
+      { speciesId: 'hazelnut', x: 2.4, y: 1.6 },
+      { speciesId: 'autumn_olive', x: 6.4, y: 1.5 },
+      { speciesId: 'elderberry', x: 10.6, y: 1.6 },
+      { speciesId: 'black_currant', x: 4.4, y: 2.9 },
+      { speciesId: 'gooseberry', x: 8.5, y: 2.9 },
+      { speciesId: 'comfrey', x: 12.2, y: 2.7 },
+      { speciesId: 'strawberry', x: 2.8, y: 3.8 },
+      { speciesId: 'clover', x: 6.5, y: 3.9 },
+      { speciesId: 'lavender', x: 10.5, y: 3.9 },
     ],
   },
   {
@@ -674,6 +703,50 @@ export const GUILD_PRESETS: GuildPreset[] = [
       { speciesId: 'rhubarb', x: 6.6, y: 5.1 },
       { speciesId: 'strawberry', x: 4.2, y: 5.5 },
       { speciesId: 'yarrow', x: 5.1, y: 6.0 },
+    ],
+  },
+  {
+    id: 'dual_orchard_bridge',
+    name: 'Twin Apple & Pear Bridge Guild',
+    category: 'Orchard',
+    climate: 'central-eu',
+    plotShape: 'multi',
+    site: 'Multi-Guild Plot (14m × 8m) · Shared Support Bridge',
+    story: 'Shows how neighboring guilds connect: Heritage Apple and European Pear sit side-by-side while a shared Autumn Olive, Comfrey, and Yarrow pollinator corridor bridges nitrogen and beneficial insects to both trees.',
+    plants: [
+      { speciesId: 'apple', x: 3.8, y: 4.0 },
+      { speciesId: 'pear', x: 10.2, y: 4.0 },
+      { speciesId: 'autumn_olive', x: 7.0, y: 3.7 },
+      { speciesId: 'comfrey', x: 5.6, y: 5.0 },
+      { speciesId: 'comfrey', x: 8.4, y: 5.0 },
+      { speciesId: 'yarrow', x: 7.0, y: 5.5 },
+      { speciesId: 'clover', x: 3.9, y: 5.7 },
+      { speciesId: 'clover', x: 10.1, y: 5.7 },
+      { speciesId: 'wild_garlic', x: 3.8, y: 2.1 },
+      { speciesId: 'wild_garlic', x: 10.2, y: 2.1 },
+      { speciesId: 'chives', x: 2.3, y: 5.1 },
+      { speciesId: 'borage', x: 11.7, y: 5.1 },
+    ],
+  },
+  {
+    id: 'fenceline_berry_alley',
+    name: 'South-Facing Grape & Berry Row',
+    category: 'Small Space',
+    climate: 'maritime',
+    plotShape: 'row',
+    site: 'Long Row (14m × 5m) · Fence / Driveway Strip',
+    story: 'Turns a narrow sunny fence line into an edible alley: trellised Hardy Grapevines and Runner Beans line the North fence behind Black Currant, Gooseberry, Rosemary, Lavender, and Alpine Strawberries.',
+    plants: [
+      { speciesId: 'grape', x: 2.6, y: 1.4 },
+      { speciesId: 'grape', x: 6.4, y: 1.4 },
+      { speciesId: 'runner_bean', x: 10.6, y: 1.4 },
+      { speciesId: 'black_currant', x: 4.5, y: 2.4 },
+      { speciesId: 'gooseberry', x: 8.5, y: 2.4 },
+      { speciesId: 'rosemary', x: 12.1, y: 2.5 },
+      { speciesId: 'lavender', x: 2.8, y: 3.6 },
+      { speciesId: 'borage', x: 6.4, y: 3.6 },
+      { speciesId: 'strawberry', x: 9.8, y: 3.7 },
+      { speciesId: 'chives', x: 4.6, y: 3.8 },
     ],
   },
 ];

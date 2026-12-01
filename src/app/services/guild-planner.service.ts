@@ -5,8 +5,10 @@ import {
   GUILD_PRESETS,
   GUILD_SPECIES,
   GroundStyle,
+  PLOT_SHAPE_META,
   PRESET_LAYOUTS,
   PlacedPlant,
+  PlotShape,
   SPECIES_BY_ID,
   SpatialLink,
 } from '../data/guild-species';
@@ -18,14 +20,22 @@ export interface SavedGuild {
   id: string;
   name: string;
   climate: ClimateZone;
+  plotShape?: PlotShape;
   createdAt: number;
   plants: Array<{ speciesId: string; x: number; y: number }>;
 }
 
 @Injectable({ providedIn: 'root' })
 export class GuildPlannerService {
-  readonly yardWidth = 10; // meters
-  readonly yardHeight = 8; // meters (North=0, South=8)
+  readonly plotShape = signal<PlotShape>('circle');
+
+  get yardWidth(): number {
+    return PLOT_SHAPE_META[this.plotShape()].width;
+  }
+
+  get yardHeight(): number {
+    return PLOT_SHAPE_META[this.plotShape()].height;
+  }
 
   readonly climate = signal<ClimateZone>('central-eu');
   readonly groundStyle = signal<GroundStyle>('woodchips');
@@ -450,6 +460,26 @@ export class GuildPlannerService {
     this.persist();
   }
 
+  setPlotShape(shape: PlotShape): void {
+    const oldW = this.yardWidth;
+    const oldH = this.yardHeight;
+    this.plotShape.set(shape);
+    const newW = this.yardWidth;
+    const newH = this.yardHeight;
+
+    // Re-center horizontally and clamp vertically so existing plants stay nicely on the bed
+    const dx = (newW - oldW) * 0.5;
+    const dy = (newH - oldH) * 0.5;
+    this.plants.update((list) =>
+      list.map((p) => ({
+        ...p,
+        x: Number(Math.max(0.6, Math.min(newW - 0.6, p.x + dx)).toFixed(2)),
+        y: Number(Math.max(0.6, Math.min(newH - 0.6, p.y + dy)).toFixed(2)),
+      }))
+    );
+    this.persist();
+  }
+
   loadPreset(key: string): void {
     if (key === 'blank') {
       this.plants.set([]);
@@ -462,6 +492,7 @@ export class GuildPlannerService {
     const items = preset?.plants ?? PRESET_LAYOUTS[key] ?? [];
     if (preset) {
       this.climate.set(preset.climate);
+      this.plotShape.set(preset.plotShape ?? 'circle');
       this.activePresetId.set(preset.id);
       if (preset.climate === 'mediterranean') {
         this.groundStyle.set('gravel');
@@ -494,6 +525,7 @@ export class GuildPlannerService {
       id: `sg_${Date.now()}`,
       name: clean,
       climate: this.climate(),
+      plotShape: this.plotShape(),
       createdAt: Date.now(),
       plants: this.plants().map((p) => ({ speciesId: p.speciesId, x: p.x, y: p.y })),
     };
@@ -509,6 +541,7 @@ export class GuildPlannerService {
     const found = this.savedGuilds().find((g) => g.id === id);
     if (!found) return;
     this.climate.set(found.climate);
+    this.plotShape.set(found.plotShape ?? 'circle');
     this.activePresetId.set(null);
     this.plants.set(
       found.plants.map((item) => ({
@@ -534,6 +567,7 @@ export class GuildPlannerService {
   getShareUrl(): string {
     const payload = {
       c: this.climate(),
+      s: this.plotShape(),
       p: this.plants().map((pl) => [pl.speciesId, pl.x, pl.y]),
     };
     const encoded = btoa(unescape(encodeURIComponent(JSON.stringify(payload))));
@@ -589,9 +623,11 @@ export class GuildPlannerService {
         const json = decodeURIComponent(escape(atob(encoded)));
         const parsed = JSON.parse(json) as {
           c?: ClimateZone;
+          s?: PlotShape;
           p?: Array<[string, number, number]>;
         };
         if (parsed.c) this.climate.set(parsed.c);
+        if (parsed.s) this.plotShape.set(parsed.s);
         if (Array.isArray(parsed.p) && parsed.p.length > 0) {
           this.activePresetId.set(null);
           return parsed.p
