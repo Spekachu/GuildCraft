@@ -210,7 +210,7 @@ const SEASON_MONTHS: Array<{ m: number | null; label: string }> = [
       <!-- 3D WebGL Viewport -->
       <div
         class="relative w-full bg-[#f3efe4] select-none"
-        [class]="isFullscreen() ? 'flex-1 min-h-0' : 'h-[52vh] min-h-[360px] max-h-[560px] lg:h-[540px]'"
+        [class]="isFullscreen() ? 'flex-1 min-h-0' : 'h-[52vh] min-h-[360px] max-h-[680px] lg:h-[600px] 2xl:h-[680px]'"
       >
         <div
           #viewport

@@ -22,7 +22,7 @@ import { GuildAnalyticsComponent } from './components/guild-analytics/guild-anal
     <div class="min-h-screen flex flex-col">
       <!-- Sleek Studio Header -->
       <header class="bg-white/92 backdrop-blur-md border-b border-[#dce4de] sticky top-0 z-30">
-        <div class="max-w-[1600px] mx-auto px-3.5 sm:px-6 lg:px-8 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
+        <div class="max-w-[2200px] mx-auto px-3.5 sm:px-6 lg:px-8 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
           <!-- Brand + 3D/2D Mode Switcher -->
           <div class="flex items-center gap-2.5 sm:gap-3">
             <div>
@@ -107,8 +107,8 @@ import { GuildAnalyticsComponent } from './components/guild-analytics/guild-anal
         </div>
       </header>
 
-      <!-- Responsive Studio Workspace (Stage-First on Mobile, 3-Column on Desktop) -->
-      <main class="flex-1 max-w-[1600px] w-full mx-auto px-3 sm:px-6 lg:px-8 py-3.5 sm:py-5">
+      <!-- Responsive Studio Workspace (Stage-First on Mobile, Fluid Wide 3-Column on Desktop) -->
+      <main class="flex-1 max-w-[2200px] w-full mx-auto px-3 sm:px-6 lg:px-8 py-3.5 sm:py-5">
         <!-- Quick Horizontal Guild Preset Ribbon -->
         <div class="mb-3.5 flex items-center gap-2 overflow-x-auto pb-1">
           <span class="font-mono text-[10px] uppercase tracking-wider text-[#56695d] font-semibold shrink-0">
@@ -131,9 +131,9 @@ import { GuildAnalyticsComponent } from './components/guild-analytics/guild-anal
           }
         </div>
 
-        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 items-start">
+        <div class="grid grid-cols-1 lg:grid-cols-[290px_minmax(0,1fr)_310px] xl:grid-cols-[310px_minmax(0,1fr)_330px] gap-4 lg:gap-6 items-start">
           <!-- Center Stage (renders FIRST on mobile!) -->
-          <section class="order-1 lg:order-2 lg:col-span-6 space-y-3">
+          <section class="order-1 lg:order-2 min-w-0 space-y-3">
             @if (viewMode() === '3d') {
               <app-guild-turntable-3d (zoomPlate)="lightboxSpecies.set($event)" />
             } @else {
@@ -271,14 +271,14 @@ import { GuildAnalyticsComponent } from './components/guild-analytics/guild-anal
           </section>
 
           <!-- Desktop Left Sidebar: Full Plant Species Palette -->
-          <aside class="hidden lg:block lg:order-1 lg:col-span-3 studio-panel p-4 space-y-3">
+          <aside class="hidden lg:block lg:order-1 min-w-0 studio-panel p-4 space-y-3">
             <div class="flex items-start justify-between gap-2">
               <div>
                 <p class="font-mono text-[10px] uppercase tracking-wider text-[#1b6b43] font-semibold">
-                  Tools &amp; Plant Palette ({{ filteredSpecies().length }})
+                  Plant Palette ({{ filteredSpecies().length }})
                 </p>
                 <p class="text-xs text-[#56695d] mt-0.5">
-                  Pick a plant to place once (hold Shift for multiples), then drag or orbit freely.
+                  Click any plant to place it on the bed (hold Shift for multiples).
                 </p>
               </div>
               <button
@@ -338,21 +338,18 @@ import { GuildAnalyticsComponent } from './components/guild-analytics/guild-anal
               </div>
             }
 
-            <button
-              type="button"
-              (click)="planner.activeBrushSpeciesId.set(null)"
-              class="w-full py-2 px-3 rounded-xl border text-xs font-semibold transition-all flex items-center justify-between"
-              [class]="
-                planner.activeBrushSpeciesId() === null
-                  ? 'bg-[#14261c] text-white border-[#14261c]'
-                  : 'bg-[#f4f7f5] text-[#14261c] border-[#dce4de] hover:bg-white'
-              "
-            >
-              <span>↖ {{ viewMode() === '3d' ? 'Orbit / Move Plants' : 'Select / Move Plants' }}</span>
-              <span class="font-mono text-[10px] opacity-80">Esc</span>
-            </button>
+            @if (planner.activeBrushSpeciesId()) {
+              <button
+                type="button"
+                (click)="planner.activeBrushSpeciesId.set(null)"
+                class="w-full py-2 px-3 rounded-xl border text-xs font-semibold transition-all flex items-center justify-between bg-[#14261c] text-white border-[#14261c] hover:bg-[#1f3b2b]"
+              >
+                <span>✕ Cancel Placing</span>
+                <span class="font-mono text-[10px] opacity-80">Esc</span>
+              </button>
+            }
 
-            <div class="space-y-2 max-h-[590px] overflow-y-auto pr-1">
+            <div class="space-y-2 max-h-[650px] overflow-y-auto pr-1">
               @for (spec of filteredSpecies(); track spec.id) {
                 @let active = planner.activeBrushSpeciesId() === spec.id;
                 <button
@@ -395,14 +392,14 @@ import { GuildAnalyticsComponent } from './components/guild-analytics/guild-anal
           </aside>
 
           <!-- Right: Live Ecological Analytics & Harvest Calendar -->
-          <aside class="order-2 lg:order-3 lg:col-span-3">
+          <aside class="order-2 lg:order-3 min-w-0">
             <app-guild-analytics (zoomPlate)="lightboxSpecies.set($event)" />
           </aside>
         </div>
       </main>
 
       <footer class="border-t border-[#dce4de] bg-white/70 py-4 mt-4">
-        <div class="max-w-[1600px] mx-auto px-4 sm:px-8 flex flex-wrap items-center justify-between gap-2 text-xs text-[#56695d]">
+        <div class="max-w-[2200px] mx-auto px-4 sm:px-8 flex flex-wrap items-center justify-between gap-2 text-xs text-[#56695d]">
           <span>
             GuildCraft · Auto-saved locally. Vintage botanical plates: Public Domain via Wikimedia Commons &amp; original watercolors.
           </span>
