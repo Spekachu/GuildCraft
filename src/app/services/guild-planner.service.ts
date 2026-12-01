@@ -33,6 +33,7 @@ export class GuildPlannerService {
   readonly selectedPlantUid = signal<string | null>(null);
   readonly showSynergies = signal<boolean>(true);
   readonly showShade = signal<boolean>(true);
+  readonly showLabels = signal<boolean>(true);
   readonly activePresetId = signal<string | null>('apple_guild');
   readonly activeMonth = signal<number | null>(null); // null = All Year, 1..12 = month
 

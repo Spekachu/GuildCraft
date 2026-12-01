@@ -27,7 +27,7 @@ interface BillboardEntry {
   uid: string;
   group: THREE.Group;
   card: THREE.Mesh;
-  label: THREE.Sprite;
+  label: THREE.Sprite | null;
   worldX: number;
   worldZ: number;
 }
@@ -122,6 +122,19 @@ const SEASON_MONTHS: Array<{ m: number | null; label: string }> = [
           </button>
           <button
             type="button"
+            (click)="planner.showLabels.set(!planner.showLabels())"
+            class="px-2 py-1 rounded-lg font-medium border transition-colors text-[11px]"
+            [class]="
+              planner.showLabels()
+                ? 'bg-[#e3f1ea] text-[#145334] border-[#a9d4be]'
+                : 'bg-white text-[#56695d] border-[#dce4de]'
+            "
+            title="Show or hide plant name labels (selected plant always shows its label)"
+          >
+            Labels
+          </button>
+          <button
+            type="button"
             (click)="toggleFullscreen()"
             class="px-2.5 py-1 rounded-lg font-semibold border transition-colors text-[11px]"
             [class]="
@@ -202,7 +215,8 @@ const SEASON_MONTHS: Array<{ m: number | null; label: string }> = [
           class="w-full h-full touch-none"
           [class.cursor-crosshair]="!!planner.activeBrushSpeciesId()"
           [class.cursor-grabbing]="!!draggingUid()"
-          [class.cursor-grab]="!planner.activeBrushSpeciesId() && !draggingUid()"
+          [class.cursor-move]="!planner.activeBrushSpeciesId() && !draggingUid() && hoveringSelected()"
+          [class.cursor-grab]="!planner.activeBrushSpeciesId() && !draggingUid() && !hoveringSelected()"
           (pointerdown)="onPointerDown($event)"
           (pointermove)="onPointerMove($event)"
           (pointerup)="onPointerUp($event)"
@@ -228,8 +242,8 @@ const SEASON_MONTHS: Array<{ m: number | null; label: string }> = [
               <span class="font-display font-bold text-[#14261c] truncate block leading-tight">
                 {{ sel.spec.name }}
               </span>
-              <span class="text-[10px] text-[#56695d] font-mono hidden sm:inline">
-                Drag this plant to reposition
+              <span class="text-[10px] text-[#1b6b43] font-medium block leading-tight">
+                ✥ Drag plant or green base ring to move
               </span>
             </div>
             <button
@@ -356,6 +370,7 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
   readonly autoRotate = signal(false);
   readonly isFullscreen = signal(false);
   readonly draggingUid = signal<string | null>(null);
+  readonly hoveringSelected = signal(false);
   private readonly hoverYardPos = signal<{ x: number; y: number } | null>(null);
 
   readonly selectedSpec = computed(() => {
@@ -400,9 +415,11 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
   private groundHitMesh!: THREE.Mesh;
   private topDiscMat!: THREE.MeshStandardMaterial;
   private groundTextureCache = new Map<GroundStyle, THREE.CanvasTexture>();
+  private moveHandleTexture?: THREE.CanvasTexture;
   private dynamicGroup = new THREE.Group();
   private ghostGroup = new THREE.Group();
   private billboards: BillboardEntry[] = [];
+  private interactiveTargets: THREE.Object3D[] = [];
 
   private textureLoader = new THREE.TextureLoader();
   private textureCache = new Map<string, THREE.Texture>();
@@ -420,12 +437,21 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
       const plants = this.planner.plants();
       const showSynergies = this.planner.showSynergies();
       const showShade = this.planner.showShade();
+      const showLabels = this.planner.showLabels();
       const selectedUid = this.planner.selectedPlantUid();
       const links = this.planner.spatialLinks();
       const activeMonth = this.planner.activeMonth();
 
       if (this.initialized) {
-        this.rebuildSceneContents(plants, links, showSynergies, showShade, selectedUid, activeMonth);
+        this.rebuildSceneContents(
+          plants,
+          links,
+          showSynergies,
+          showShade,
+          showLabels,
+          selectedUid,
+          activeMonth
+        );
       }
     });
 
@@ -494,6 +520,7 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
       this.planner.spatialLinks(),
       this.planner.showSynergies(),
       this.planner.showShade(),
+      this.planner.showLabels(),
       this.planner.selectedPlantUid(),
       this.planner.activeMonth()
     );
@@ -511,6 +538,7 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
     this.textureCache.clear();
     this.groundTextureCache.forEach((t) => t.dispose());
     this.groundTextureCache.clear();
+    this.moveHandleTexture?.dispose();
     this.renderer?.dispose();
   }
 
@@ -531,7 +559,7 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
     this.pointerDownPos = { x: event.clientX, y: event.clientY };
 
     if (!this.planner.activeBrushSpeciesId() && this.planner.selectedPlantUid()) {
-      const hitUid = this.raycastPlantCard(event);
+      const hitUid = this.raycastPlantTarget(event);
       if (hitUid && hitUid === this.planner.selectedPlantUid()) {
         this.draggingUid.set(hitUid);
         this.controls.enabled = false;
@@ -555,14 +583,23 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
 
     if (!this.planner.activeBrushSpeciesId()) {
       if (this.hoverYardPos() !== null) this.hoverYardPos.set(null);
+      const selUid = this.planner.selectedPlantUid();
+      if (selUid) {
+        const hitUid = this.raycastPlantTarget(event);
+        this.hoveringSelected.set(hitUid === selUid);
+      } else if (this.hoveringSelected()) {
+        this.hoveringSelected.set(false);
+      }
       return;
     }
+    if (this.hoveringSelected()) this.hoveringSelected.set(false);
     const hit = this.raycastGround(event);
     this.hoverYardPos.set(hit);
   }
 
   onPointerLeave(): void {
     this.hoverYardPos.set(null);
+    this.hoveringSelected.set(false);
   }
 
   onPointerUp(event: PointerEvent): void {
@@ -590,7 +627,7 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
       return;
     }
 
-    const hitUid = this.raycastPlantCard(event);
+    const hitUid = this.raycastPlantTarget(event);
     this.planner.selectedPlantUid.set(hitUid);
   }
 
@@ -967,11 +1004,13 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
     links: ReturnType<GuildPlannerService['spatialLinks']>,
     showSynergies: boolean,
     showShade: boolean,
+    showLabels: boolean,
     selectedUid: string | null,
     activeMonth: number | null
   ): void {
     this.clearGroup(this.dynamicGroup);
     this.billboards = [];
+    this.interactiveTargets = [];
 
     const plantByUid = new Map<string, PlacedPlant>();
     for (const p of plants) {
@@ -1089,20 +1128,24 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
         group.add(harvestRing);
       }
 
+      // Clear interactive Move-Handle Base Pad for the selected plant
       if (isSelected) {
-        const selRing = new THREE.Mesh(
-          new THREE.RingGeometry(Math.max(0.32, height * 0.26), Math.max(0.42, height * 0.31), 36),
+        const padRadius = Math.max(0.56, Math.min(0.95, height * 0.34));
+        const movePad = new THREE.Mesh(
+          new THREE.CircleGeometry(padRadius, 40),
           new THREE.MeshBasicMaterial({
-            color: 0x1b6b43,
+            map: this.getMoveHandleTexture(),
             transparent: true,
-            opacity: 0.9,
+            opacity: 0.96,
             side: THREE.DoubleSide,
             depthWrite: false,
           })
         );
-        selRing.rotation.x = -Math.PI / 2;
-        selRing.position.y = 0.024;
-        group.add(selRing);
+        movePad.rotation.x = -Math.PI / 2;
+        movePad.position.y = 0.026;
+        movePad.userData['uid'] = p.uid;
+        group.add(movePad);
+        this.interactiveTargets.push(movePad);
       }
 
       const tex = this.getSpeciesTexture(spec.id);
@@ -1118,11 +1161,17 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
       card.position.y = height * 0.5;
       card.userData['uid'] = p.uid;
       group.add(card);
+      this.interactiveTargets.push(card);
 
-      const labelText = isInHarvest ? `✦ ${spec.name}` : spec.name;
-      const label = this.createLabelSprite(labelText, isSelected, isInHarvest, isSeasonDimmed);
-      label.position.y = height + 0.26;
-      group.add(label);
+      let label: THREE.Sprite | null = null;
+      if (showLabels || isSelected) {
+        const labelText = isInHarvest ? `✦ ${spec.name}` : spec.name;
+        label = this.createLabelSprite(labelText, isSelected, isInHarvest, isSeasonDimmed);
+        label.position.y = height + 0.26;
+        label.userData['uid'] = p.uid;
+        group.add(label);
+        this.interactiveTargets.push(label);
+      }
 
       this.dynamicGroup.add(group);
       this.billboards.push({ uid: p.uid, group, card, label, worldX: wx, worldZ: wz });
@@ -1318,11 +1367,69 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
     return sprite;
   }
 
-  private raycastPlantCard(event: PointerEvent): string | null {
+  private getMoveHandleTexture(): THREE.CanvasTexture {
+    if (this.moveHandleTexture) return this.moveHandleTexture;
+    const size = 256;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d')!;
+    const cx = size / 2;
+    const cy = size / 2;
+
+    // Soft glowing emerald base fill
+    ctx.fillStyle = 'rgba(27, 107, 67, 0.20)';
+    ctx.beginPath();
+    ctx.arc(cx, cy, 104, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Crisp dashed outer ring + solid inner ring
+    ctx.strokeStyle = '#1b6b43';
+    ctx.lineWidth = 7;
+    ctx.setLineDash([18, 12]);
+    ctx.beginPath();
+    ctx.arc(cx, cy, 104, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 88, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // 4 cardinal outward move arrows around the ring
+    const drawArrow = (angle: number) => {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(angle);
+      ctx.fillStyle = '#1b6b43';
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(0, -124);
+      ctx.lineTo(-14, -104);
+      ctx.lineTo(14, -104);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    };
+    drawArrow(0);
+    drawArrow(Math.PI / 2);
+    drawArrow(Math.PI);
+    drawArrow(-Math.PI / 2);
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    this.moveHandleTexture = tex;
+    return tex;
+  }
+
+  private raycastPlantTarget(event: PointerEvent): string | null {
     this.updatePointerNdc(event);
     this.raycaster.setFromCamera(this.pointerNdc, this.camera);
-    const cards = this.billboards.map((b) => b.card);
-    const hits = this.raycaster.intersectObjects(cards, false);
+    const hits = this.raycaster.intersectObjects(this.interactiveTargets, false);
     if (hits.length > 0) {
       return (hits[0].object.userData['uid'] as string) ?? null;
     }

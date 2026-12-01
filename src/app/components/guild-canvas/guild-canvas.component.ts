@@ -47,6 +47,18 @@ const SCALE = 80; // 80px per meter -> 10m x 8m = 800 x 640
           >
             Synergy Lines
           </button>
+          <button
+            type="button"
+            (click)="planner.showLabels.set(!planner.showLabels())"
+            class="px-2.5 py-1 rounded-lg font-medium border transition-colors"
+            [class]="
+              planner.showLabels()
+                ? 'bg-[#e3f1ea] text-[#145334] border-[#a9d4be]'
+                : 'bg-white text-[#56695d] border-[#dce4de]'
+            "
+          >
+            Labels
+          </button>
         </div>
       </div>
 
@@ -287,31 +299,33 @@ const SCALE = 80; // 80px per meter -> 10m x 8m = 800 x 640
                     </text>
                   }
 
-                  <g [attr.opacity]="isSelected || isHovered ? 1 : 0.92">
-                    <rect
-                      [attr.x]="p.x * scale - 50"
-                      [attr.y]="p.y * scale + Math.min(rPx * 0.65, 58)"
-                      width="100"
-                      height="18"
-                      rx="9"
-                      [attr.fill]="isSelected ? '#14261c' : '#ffffff'"
-                      [attr.fill-opacity]="isSelected ? 0.95 : 0.92"
-                      [attr.stroke]="hasWarning ? '#dc2626' : isSelected ? '#14261c' : '#c8d6cc'"
-                      stroke-width="1.2"
-                    />
-                    <text
-                      [attr.x]="p.x * scale"
-                      [attr.y]="p.y * scale + Math.min(rPx * 0.65, 58) + 12.5"
-                      text-anchor="middle"
-                      [attr.fill]="isSelected ? '#ffffff' : '#14261c'"
-                      font-size="9.5"
-                      font-weight="600"
-                      font-family="Plus Jakarta Sans, sans-serif"
-                      pointer-events="none"
-                    >
-                      {{ spec.name }}
-                    </text>
-                  </g>
+                  @if (planner.showLabels() || isSelected) {
+                    <g [attr.opacity]="isSelected || isHovered ? 1 : 0.92">
+                      <rect
+                        [attr.x]="p.x * scale - 50"
+                        [attr.y]="p.y * scale + Math.min(rPx * 0.65, 58)"
+                        width="100"
+                        height="18"
+                        rx="9"
+                        [attr.fill]="isSelected ? '#14261c' : '#ffffff'"
+                        [attr.fill-opacity]="isSelected ? 0.95 : 0.92"
+                        [attr.stroke]="hasWarning ? '#dc2626' : isSelected ? '#14261c' : '#c8d6cc'"
+                        stroke-width="1.2"
+                      />
+                      <text
+                        [attr.x]="p.x * scale"
+                        [attr.y]="p.y * scale + Math.min(rPx * 0.65, 58) + 12.5"
+                        text-anchor="middle"
+                        [attr.fill]="isSelected ? '#ffffff' : '#14261c'"
+                        font-size="9.5"
+                        font-weight="600"
+                        font-family="Plus Jakarta Sans, sans-serif"
+                        pointer-events="none"
+                      >
+                        {{ spec.name }}
+                      </text>
+                    </g>
+                  }
                 </g>
               }
             }
