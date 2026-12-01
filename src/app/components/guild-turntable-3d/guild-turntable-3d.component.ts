@@ -74,6 +74,19 @@ const SEASON_MONTHS: Array<{ m: number | null; label: string }> = [
         <div class="flex flex-wrap items-center gap-1">
           <button
             type="button"
+            (click)="panMode.set(!panMode())"
+            class="px-2 py-1 rounded-lg font-medium border transition-colors text-[11px]"
+            [class]="
+              panMode()
+                ? 'bg-[#14261c] text-white border-[#14261c]'
+                : 'bg-white text-[#56695d] border-[#dce4de] hover:bg-[#f4f7f5]'
+            "
+            title="Switch primary drag between Orbit and Pan across wide plots (or right-click drag / two-finger drag anytime)"
+          >
+            {{ panMode() ? '✋ Panning' : '✋ Pan' }}
+          </button>
+          <button
+            type="button"
             (click)="autoRotate.set(!autoRotate())"
             class="px-2 py-1 rounded-lg font-medium border transition-colors text-[11px]"
             [class]="
@@ -172,6 +185,8 @@ const SEASON_MONTHS: Array<{ m: number | null; label: string }> = [
                 ? 'bg-[#1b6b43] text-white'
                 : draggingUid()
                 ? 'bg-[#1d4273] text-white'
+                : panMode()
+                ? 'bg-[#14261c] text-white'
                 : 'bg-[#dfe7e1] text-[#263d30]'
             "
           >
@@ -179,6 +194,8 @@ const SEASON_MONTHS: Array<{ m: number | null; label: string }> = [
               Placing: {{ speciesMap[bid].name }}
             } @else if (draggingUid()) {
               Moving
+            } @else if (panMode()) {
+              Pan Mode
             } @else {
               Orbit / Move
             }
@@ -188,10 +205,12 @@ const SEASON_MONTHS: Array<{ m: number | null; label: string }> = [
               {{ fb.headline }}
             } @else if (planner.activeBrushSpeciesId()) {
               Tap the soil disc to plant (auto-returns to Orbit after).
+            } @else if (panMode()) {
+              Drag to pan across the bed (click 3/4 or Top to re-center).
             } @else if (planner.activeMonth()) {
               Highlighting {{ harvestCountInMonth() }} plant(s) ready to harvest in {{ monthName(planner.activeMonth()!) }}.
             } @else {
-              Drag to orbit 360°, tap a plant to inspect, or drag the selected plant to move it.
+              Drag to orbit · Right-drag or ✋ Pan to slide across wide beds · Tap a plant to move it.
             }
           </span>
         </div>
@@ -395,6 +414,7 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
   readonly zoomPlate = output<GuildSpecies>();
 
   readonly autoRotate = signal(false);
+  readonly panMode = signal(false);
   readonly isFullscreen = signal(false);
   readonly draggingUid = signal<string | null>(null);
   readonly hoveringSelected = signal(false);
@@ -502,6 +522,21 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
       const spin = this.autoRotate();
       if (this.controls) {
         this.controls.autoRotate = spin;
+      }
+    });
+
+    effect(() => {
+      const pan = this.panMode();
+      if (this.controls) {
+        this.controls.mouseButtons = {
+          LEFT: pan ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE,
+          MIDDLE: THREE.MOUSE.DOLLY,
+          RIGHT: pan ? THREE.MOUSE.ROTATE : THREE.MOUSE.PAN,
+        };
+        this.controls.touches = {
+          ONE: pan ? THREE.TOUCH.PAN : THREE.TOUCH.ROTATE,
+          TWO: THREE.TOUCH.DOLLY_PAN,
+        };
       }
     });
 
@@ -701,12 +736,20 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.06;
+    this.controls.enablePan = true;
+    this.controls.screenSpacePanning = false; // pan smoothly along the horizontal soil plane
+    this.controls.panSpeed = 0.95;
     this.controls.target.set(0, 0.65, 0);
-    this.controls.minDistance = 4.2;
+    this.controls.minDistance = 4.0;
     this.controls.maxDistance = 24;
     this.controls.maxPolarAngle = Math.PI / 2 - 0.04;
     this.controls.minPolarAngle = 0.08;
     this.controls.autoRotateSpeed = 0.75;
+    this.controls.mouseButtons = {
+      LEFT: THREE.MOUSE.ROTATE,
+      MIDDLE: THREE.MOUSE.DOLLY,
+      RIGHT: THREE.MOUSE.PAN,
+    };
     this.controls.touches = {
       ONE: THREE.TOUCH.ROTATE,
       TWO: THREE.TOUCH.DOLLY_PAN,
@@ -1588,6 +1631,20 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
   private animate = (): void => {
     this.animFrameId = requestAnimationFrame(this.animate);
     this.controls.update();
+
+    // Keep panned camera target within the garden bed footprint
+    const maxX = this.halfW + 0.5;
+    const maxZ = this.halfH + 0.5;
+    const tx = Math.max(-maxX, Math.min(maxX, this.controls.target.x));
+    const tz = Math.max(-maxZ, Math.min(maxZ, this.controls.target.z));
+    if (tx !== this.controls.target.x || tz !== this.controls.target.z) {
+      const dx = tx - this.controls.target.x;
+      const dz = tz - this.controls.target.z;
+      this.controls.target.x = tx;
+      this.controls.target.z = tz;
+      this.camera.position.x += dx;
+      this.camera.position.z += dz;
+    }
 
     const camX = this.camera.position.x;
     const camZ = this.camera.position.z;

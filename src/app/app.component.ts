@@ -10,57 +10,26 @@ import {
   LAYER_META,
   PresetCategory,
 } from './data/guild-species';
-import { GuildCanvasComponent } from './components/guild-canvas/guild-canvas.component';
 import { GuildTurntable3dComponent } from './components/guild-turntable-3d/guild-turntable-3d.component';
 import { GuildAnalyticsComponent } from './components/guild-analytics/guild-analytics.component';
 
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [CommonModule, GuildCanvasComponent, GuildTurntable3dComponent, GuildAnalyticsComponent],
+  imports: [CommonModule, GuildTurntable3dComponent, GuildAnalyticsComponent],
   template: `
     <div class="min-h-screen flex flex-col">
       <!-- Sleek Studio Header -->
       <header class="bg-white/92 backdrop-blur-md border-b border-[#dce4de] sticky top-0 z-30">
         <div class="max-w-[2200px] mx-auto px-3.5 sm:px-6 lg:px-8 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
-          <!-- Brand + 3D/2D Mode Switcher -->
-          <div class="flex items-center gap-2.5 sm:gap-3">
-            <div>
-              <p class="hidden sm:block font-mono text-[9px] uppercase tracking-[0.2em] text-[#1b6b43] font-semibold leading-none">
-                Permaculture Guild Studio
-              </p>
-              <h1 class="font-display text-lg sm:text-xl font-extrabold tracking-tight text-[#14261c] leading-tight">
-                GuildCraft
-              </h1>
-            </div>
-
-            <!-- 3D Turntable / 2D Map Toggle -->
-            <div class="inline-flex rounded-xl bg-[#eaf2ec] p-0.5 border border-[#c8dacd]">
-              <button
-                type="button"
-                (click)="viewMode.set('3d')"
-                class="px-2.5 sm:px-3 py-1 rounded-lg text-xs font-semibold transition-all"
-                [class]="
-                  viewMode() === '3d'
-                    ? 'bg-[#1b6b43] text-white shadow-sm'
-                    : 'text-[#1e3a2b] hover:bg-white/70'
-                "
-              >
-                3D Turntable
-              </button>
-              <button
-                type="button"
-                (click)="viewMode.set('2d')"
-                class="px-2.5 sm:px-3 py-1 rounded-lg text-xs font-semibold transition-all"
-                [class]="
-                  viewMode() === '2d'
-                    ? 'bg-[#14261c] text-white shadow-sm'
-                    : 'text-[#1e3a2b] hover:bg-white/70'
-                "
-              >
-                2D Map
-              </button>
-            </div>
+          <!-- Brand -->
+          <div>
+            <p class="hidden sm:block font-mono text-[9px] uppercase tracking-[0.2em] text-[#1b6b43] font-semibold leading-none">
+              Permaculture Guild Studio
+            </p>
+            <h1 class="font-display text-lg sm:text-xl font-extrabold tracking-tight text-[#14261c] leading-tight">
+              GuildCraft
+            </h1>
           </div>
 
           <!-- Right Controls: Guild Library, Climate, Share -->
@@ -134,11 +103,7 @@ import { GuildAnalyticsComponent } from './components/guild-analytics/guild-anal
         <div class="grid grid-cols-1 lg:grid-cols-[290px_minmax(0,1fr)_310px] xl:grid-cols-[310px_minmax(0,1fr)_330px] gap-4 lg:gap-6 items-start">
           <!-- Center Stage (renders FIRST on mobile!) -->
           <section class="order-1 lg:order-2 min-w-0 space-y-3">
-            @if (viewMode() === '3d') {
-              <app-guild-turntable-3d (zoomPlate)="lightboxSpecies.set($event)" />
-            } @else {
-              <app-guild-canvas />
-            }
+            <app-guild-turntable-3d (zoomPlate)="lightboxSpecies.set($event)" />
 
             <!-- Ecological Story Card for Active Preset -->
             @if (planner.activePreset(); as pr) {
@@ -615,7 +580,6 @@ export class AppComponent {
     'Soil & Wildlife',
   ];
 
-  readonly viewMode = signal<'2d' | '3d'>('3d');
   readonly showLayerLegend = signal(false);
   readonly showLibrary = signal(false);
   readonly selectedCategory = signal<'All' | PresetCategory>('All');
