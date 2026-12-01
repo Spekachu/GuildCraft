@@ -1,7 +1,7 @@
 import { Component, ElementRef, ViewChild, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { GuildPlannerService } from '../../services/guild-planner.service';
-import { PlacedPlant, SPECIES_BY_ID } from '../../data/guild-species';
+import { GROUND_META, PlacedPlant, SPECIES_BY_ID } from '../../data/guild-species';
 
 const SCALE = 80; // 80px per meter -> 10m x 8m = 800 x 640
 
@@ -116,7 +116,30 @@ const SCALE = 80; // 80px per meter -> 10m x 8m = 800 x 640
         >
           <defs>
             <pattern id="yardGrid" width="80" height="80" patternUnits="userSpaceOnUse">
-              <path d="M 80 0 L 0 0 0 80" fill="none" stroke="#d9e3da" stroke-width="1" />
+              <path d="M 80 0 L 0 0 0 80" fill="none" stroke="rgba(40,68,50,0.12)" stroke-width="1" />
+            </pattern>
+            <pattern id="pat_woodchips" width="48" height="48" patternUnits="userSpaceOnUse">
+              <rect x="4" y="6" width="11" height="4" rx="1.5" fill="#9c774c" opacity="0.22" transform="rotate(18 9 8)" />
+              <rect x="26" y="12" width="10" height="3.5" rx="1.5" fill="#7d5c3b" opacity="0.18" transform="rotate(-24 31 14)" />
+              <rect x="14" y="28" width="12" height="4" rx="1.5" fill="#b89364" opacity="0.22" transform="rotate(32 20 30)" />
+              <rect x="34" y="36" width="9" height="3.5" rx="1.5" fill="#8b6944" opacity="0.2" transform="rotate(-12 38 38)" />
+            </pattern>
+            <pattern id="pat_meadow" width="44" height="44" patternUnits="userSpaceOnUse">
+              <path d="M 8 18 Q 10 12 12 18 M 10 18 Q 11 10 14 15" stroke="#5d8c4d" stroke-width="1" fill="none" opacity="0.25" />
+              <path d="M 30 34 Q 32 28 34 34 M 32 34 Q 33 26 36 31" stroke="#6c9a57" stroke-width="1" fill="none" opacity="0.24" />
+              <circle cx="28" cy="12" r="1.4" fill="#ffffff" opacity="0.55" />
+            </pattern>
+            <pattern id="pat_humus" width="40" height="40" patternUnits="userSpaceOnUse">
+              <circle cx="8" cy="10" r="1.4" fill="#5c4330" opacity="0.24" />
+              <circle cx="24" cy="6" r="1.8" fill="#4f3929" opacity="0.2" />
+              <circle cx="32" cy="26" r="1.3" fill="#6b513a" opacity="0.22" />
+              <ellipse cx="14" cy="30" rx="5" ry="2" fill="#8c6239" opacity="0.18" transform="rotate(-20 14 30)" />
+            </pattern>
+            <pattern id="pat_gravel" width="42" height="42" patternUnits="userSpaceOnUse">
+              <ellipse cx="10" cy="10" rx="3.5" ry="2.4" fill="#b39b78" opacity="0.26" />
+              <ellipse cx="28" cy="16" rx="2.8" ry="2" fill="#9c8666" opacity="0.22" />
+              <ellipse cx="16" cy="30" rx="3.2" ry="2.2" fill="#c7b08e" opacity="0.28" />
+              <ellipse cx="34" cy="34" rx="2.5" ry="1.8" fill="#a88f6e" opacity="0.22" />
             </pattern>
             <linearGradient id="sunEdge" x1="0" y1="0" x2="0" y2="1">
               <stop offset="0%" stop-color="#f7c852" stop-opacity="0" />
@@ -124,7 +147,9 @@ const SCALE = 80; // 80px per meter -> 10m x 8m = 800 x 640
             </linearGradient>
           </defs>
 
-          <!-- 1m Grid Background -->
+          <!-- Ground Surface Base + Pattern + 1m Grid -->
+          <rect x="0" y="0" width="800" height="640" [attr.fill]="groundMeta[planner.groundStyle()].bgHex" />
+          <rect x="0" y="0" width="800" height="640" [attr.fill]="'url(#pat_' + planner.groundStyle() + ')'" />
           <rect x="0" y="0" width="800" height="640" fill="url(#yardGrid)" />
           <!-- Warm Southern Sun Band -->
           <rect x="0" y="570" width="800" height="70" fill="url(#sunEdge)" pointer-events="none" />
@@ -457,6 +482,7 @@ export class GuildCanvasComponent {
   readonly Math = Math;
   readonly planner = inject(GuildPlannerService);
   readonly speciesMap = SPECIES_BY_ID;
+  readonly groundMeta = GROUND_META;
   readonly scale = SCALE;
 
   readonly draggingUid = signal<string | null>(null);

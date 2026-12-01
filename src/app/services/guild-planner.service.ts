@@ -4,6 +4,7 @@ import {
   EcoFunction,
   GUILD_PRESETS,
   GUILD_SPECIES,
+  GroundStyle,
   PRESET_LAYOUTS,
   PlacedPlant,
   SPECIES_BY_ID,
@@ -27,6 +28,7 @@ export class GuildPlannerService {
   readonly yardHeight = 8; // meters (North=0, South=8)
 
   readonly climate = signal<ClimateZone>('central-eu');
+  readonly groundStyle = signal<GroundStyle>('woodchips');
   readonly activeBrushSpeciesId = signal<string | null>(null);
   readonly selectedPlantUid = signal<string | null>(null);
   readonly showSynergies = signal<boolean>(true);
@@ -460,6 +462,15 @@ export class GuildPlannerService {
     if (preset) {
       this.climate.set(preset.climate);
       this.activePresetId.set(preset.id);
+      if (preset.climate === 'mediterranean') {
+        this.groundStyle.set('gravel');
+      } else if (preset.category === 'Shade & Edge') {
+        this.groundStyle.set('humus');
+      } else if (preset.id === 'pollinator_haven' || preset.id === 'berry_pollinator_border') {
+        this.groundStyle.set('meadow');
+      } else {
+        this.groundStyle.set('woodchips');
+      }
     } else {
       this.activePresetId.set(null);
     }

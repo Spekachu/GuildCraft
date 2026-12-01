@@ -1,5 +1,37 @@
 export type ClimateZone = 'central-eu' | 'maritime' | 'mediterranean';
 
+export type GroundStyle = 'woodchips' | 'meadow' | 'humus' | 'gravel';
+
+export const GROUND_META: Record<
+  GroundStyle,
+  { label: string; note: string; bgHex: string; dotHex: string }
+> = {
+  woodchips: {
+    label: 'Woodchips',
+    note: 'Fungal-rich arborist mulch that locks in moisture & suppresses weeds',
+    bgHex: '#dfd3be',
+    dotHex: '#a98960',
+  },
+  meadow: {
+    label: 'Meadow',
+    note: 'Soft orchard grass & wildflowers for pollinator alleys',
+    bgHex: '#d7e5c6',
+    dotHex: '#7fa364',
+  },
+  humus: {
+    label: 'Leaf Mold',
+    note: 'Dark woodland humus & compost for shade-loving roots',
+    bgHex: '#cfc7b8',
+    dotHex: '#6b5542',
+  },
+  gravel: {
+    label: 'Warm Gravel',
+    note: 'Free-draining limestone gravel for dry Mediterranean sun-traps',
+    bgHex: '#e8e0cf',
+    dotHex: '#b8a88a',
+  },
+};
+
 export type EcoFunction =
   | 'canopy'
   | 'nitrogen-fixer'

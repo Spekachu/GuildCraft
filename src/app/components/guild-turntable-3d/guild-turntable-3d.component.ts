@@ -15,7 +15,13 @@ import { CommonModule } from '@angular/common';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GuildPlannerService } from '../../services/guild-planner.service';
-import { GuildSpecies, PlacedPlant, SPECIES_BY_ID } from '../../data/guild-species';
+import {
+  GROUND_META,
+  GroundStyle,
+  GuildSpecies,
+  PlacedPlant,
+  SPECIES_BY_ID,
+} from '../../data/guild-species';
 
 interface BillboardEntry {
   uid: string;
@@ -258,27 +264,57 @@ const SEASON_MONTHS: Array<{ m: number | null; label: string }> = [
         }
       </div>
 
-      <!-- Season Harvest Scrubber Bar -->
-      <div class="px-3 py-2 border-t border-[#e5ebe6] bg-[#f8faf8] flex items-center gap-2 overflow-x-auto shrink-0">
-        <span class="font-mono text-[10px] uppercase tracking-wider text-[#56695d] font-semibold shrink-0">
-          Harvest Season:
-        </span>
-        <div class="flex items-center gap-1">
-          @for (item of seasonMonths; track item.label) {
-            @let active = planner.activeMonth() === item.m;
+      <!-- Ground Surface & Season Harvest Scrubber Bar -->
+      <div class="px-3 py-2 border-t border-[#e5ebe6] bg-[#f8faf8] flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <!-- Ground Mulch / Soil Texture Switcher -->
+        <div class="flex items-center gap-1.5 overflow-x-auto">
+          <span class="font-mono text-[10px] uppercase tracking-wider text-[#56695d] font-semibold shrink-0">
+            Ground:
+          </span>
+          @for (g of groundStyles; track g) {
+            @let active = planner.groundStyle() === g;
             <button
               type="button"
-              (click)="planner.activeMonth.set(item.m)"
-              class="px-2 py-0.5 rounded-full text-[11px] font-medium transition-colors shrink-0"
+              (click)="planner.groundStyle.set(g)"
+              [title]="groundMeta[g].note"
+              class="px-2 py-0.5 rounded-full text-[11px] font-medium transition-colors shrink-0 flex items-center gap-1.5"
               [class]="
                 active
-                  ? 'bg-[#c98b1c] text-white font-semibold shadow-sm'
+                  ? 'bg-[#14261c] text-white font-semibold shadow-sm'
                   : 'bg-white text-[#4c5f53] border border-[#dce4de] hover:bg-[#eef4f0]'
               "
             >
-              {{ item.label }}
+              <span
+                class="w-2 h-2 rounded-full border border-black/15 shrink-0"
+                [style.backgroundColor]="groundMeta[g].dotHex"
+              ></span>
+              <span>{{ groundMeta[g].label }}</span>
             </button>
           }
+        </div>
+
+        <!-- Harvest Month Scrubber -->
+        <div class="flex items-center gap-1.5 overflow-x-auto">
+          <span class="font-mono text-[10px] uppercase tracking-wider text-[#56695d] font-semibold shrink-0">
+            Harvest:
+          </span>
+          <div class="flex items-center gap-1">
+            @for (item of seasonMonths; track item.label) {
+              @let active = planner.activeMonth() === item.m;
+              <button
+                type="button"
+                (click)="planner.activeMonth.set(item.m)"
+                class="px-2 py-0.5 rounded-full text-[11px] font-medium transition-colors shrink-0"
+                [class]="
+                  active
+                    ? 'bg-[#c98b1c] text-white font-semibold shadow-sm'
+                    : 'bg-white text-[#4c5f53] border border-[#dce4de] hover:bg-[#eef4f0]'
+                "
+              >
+                {{ item.label }}
+              </button>
+            }
+          </div>
         </div>
       </div>
 
@@ -313,6 +349,8 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
   readonly planner = inject(GuildPlannerService);
   readonly speciesMap = SPECIES_BY_ID;
   readonly seasonMonths = SEASON_MONTHS;
+  readonly groundMeta = GROUND_META;
+  readonly groundStyles: GroundStyle[] = ['woodchips', 'meadow', 'humus', 'gravel'];
   readonly zoomPlate = output<GuildSpecies>();
 
   readonly autoRotate = signal(false);
@@ -360,6 +398,8 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
   private animFrameId = 0;
 
   private groundHitMesh!: THREE.Mesh;
+  private topDiscMat!: THREE.MeshStandardMaterial;
+  private groundTextureCache = new Map<GroundStyle, THREE.CanvasTexture>();
   private dynamicGroup = new THREE.Group();
   private ghostGroup = new THREE.Group();
   private billboards: BillboardEntry[] = [];
@@ -386,6 +426,14 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
 
       if (this.initialized) {
         this.rebuildSceneContents(plants, links, showSynergies, showShade, selectedUid, activeMonth);
+      }
+    });
+
+    effect(() => {
+      const style = this.planner.groundStyle();
+      if (this.initialized && this.topDiscMat) {
+        this.topDiscMat.map = this.getGroundTexture(style);
+        this.topDiscMat.needsUpdate = true;
       }
     });
 
@@ -461,6 +509,8 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
     this.clearGroup(this.ghostGroup);
     this.textureCache.forEach((t) => t.dispose());
     this.textureCache.clear();
+    this.groundTextureCache.forEach((t) => t.dispose());
+    this.groundTextureCache.clear();
     this.renderer?.dispose();
   }
 
@@ -603,14 +653,13 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
   private buildTurntablePedestal(): void {
     const radius = 5.65;
 
-    const meadowTex = this.createMeadowTexture();
     const topGeo = new THREE.CircleGeometry(radius, 72);
-    const topMat = new THREE.MeshStandardMaterial({
-      map: meadowTex,
-      roughness: 0.92,
+    this.topDiscMat = new THREE.MeshStandardMaterial({
+      map: this.getGroundTexture(this.planner.groundStyle()),
+      roughness: 0.94,
       metalness: 0.0,
     });
-    const topDisc = new THREE.Mesh(topGeo, topMat);
+    const topDisc = new THREE.Mesh(topGeo, this.topDiscMat);
     topDisc.rotation.x = -Math.PI / 2;
     topDisc.position.y = 0;
     this.scene.add(topDisc);
@@ -658,7 +707,10 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
     this.scene.add(shadowDisc);
   }
 
-  private createMeadowTexture(): THREE.CanvasTexture {
+  private getGroundTexture(style: GroundStyle): THREE.CanvasTexture {
+    const cached = this.groundTextureCache.get(style);
+    if (cached) return cached;
+
     const size = 1024;
     const canvas = document.createElement('canvas');
     canvas.width = size;
@@ -667,21 +719,53 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
     const cx = size / 2;
     const cy = size / 2;
 
-    const grad = ctx.createRadialGradient(cx, cy, 40, cx, cy, size * 0.5);
-    grad.addColorStop(0, '#e3edd6');
-    grad.addColorStop(0.55, '#d7e5c8');
-    grad.addColorStop(1, '#c5d8b4');
+    // Deterministic pseudo-random generator for organic repeatable brush texture
+    let seed = style === 'woodchips' ? 11 : style === 'meadow' ? 29 : style === 'humus' ? 47 : 73;
+    const rand = () => {
+      seed = (seed * 1664525 + 1013904223) % 4294967296;
+      return seed / 4294967296;
+    };
+
+    // 1. Base watercolor radial wash
+    const grad = ctx.createRadialGradient(cx, cy, 40, cx, cy, size * 0.52);
+    if (style === 'woodchips') {
+      grad.addColorStop(0, '#e3d4bc');
+      grad.addColorStop(0.55, '#d5c1a3');
+      grad.addColorStop(1, '#c3ad8c');
+    } else if (style === 'meadow') {
+      grad.addColorStop(0, '#e2edd4');
+      grad.addColorStop(0.55, '#d3e3c1');
+      grad.addColorStop(1, '#bdd3a7');
+    } else if (style === 'humus') {
+      grad.addColorStop(0, '#c8bcab');
+      grad.addColorStop(0.55, '#b6a591');
+      grad.addColorStop(1, '#9d8a74');
+    } else {
+      // gravel
+      grad.addColorStop(0, '#efe8d8');
+      grad.addColorStop(0.55, '#e3d9c5');
+      grad.addColorStop(1, '#d3c5ad');
+    }
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, size, size);
 
-    for (let i = 0; i < 42; i++) {
-      const ang = (i * 2.399) % (Math.PI * 2);
-      const dist = ((i * 97) % 420) + 20;
+    // 2. Soft painterly watercolor washes
+    for (let i = 0; i < 48; i++) {
+      const ang = rand() * Math.PI * 2;
+      const dist = Math.sqrt(rand()) * (size * 0.46);
       const bx = cx + Math.cos(ang) * dist;
       const by = cy + Math.sin(ang) * dist;
-      const br = 40 + (i % 5) * 26;
+      const br = 38 + rand() * 90;
       const bGrad = ctx.createRadialGradient(bx, by, 4, bx, by, br);
-      bGrad.addColorStop(0, i % 2 === 0 ? 'rgba(130, 168, 112, 0.10)' : 'rgba(235, 224, 186, 0.12)');
+      if (style === 'woodchips') {
+        bGrad.addColorStop(0, i % 2 === 0 ? 'rgba(148, 108, 66, 0.12)' : 'rgba(232, 212, 178, 0.14)');
+      } else if (style === 'meadow') {
+        bGrad.addColorStop(0, i % 2 === 0 ? 'rgba(116, 158, 96, 0.13)' : 'rgba(232, 224, 176, 0.13)');
+      } else if (style === 'humus') {
+        bGrad.addColorStop(0, i % 2 === 0 ? 'rgba(92, 68, 48, 0.16)' : 'rgba(110, 128, 92, 0.11)');
+      } else {
+        bGrad.addColorStop(0, i % 2 === 0 ? 'rgba(186, 156, 118, 0.13)' : 'rgba(255, 248, 232, 0.16)');
+      }
       bGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
       ctx.fillStyle = bGrad;
       ctx.beginPath();
@@ -689,8 +773,122 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
       ctx.fill();
     }
 
+    // 3. Hand-drawn botanical surface pattern details
+    if (style === 'woodchips') {
+      const chipColors = ['#b99468', '#a67f53', '#caa97e', '#8e6b47', '#d8be96', '#7d5f41'];
+      for (let i = 0; i < 1500; i++) {
+        const ang = rand() * Math.PI * 2;
+        const dist = Math.sqrt(rand()) * (size * 0.485);
+        const x = cx + Math.cos(ang) * dist;
+        const y = cy + Math.sin(ang) * dist;
+        const cw = 7 + rand() * 14;
+        const ch = 3 + rand() * 5.5;
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(rand() * Math.PI);
+        ctx.fillStyle = chipColors[Math.floor(rand() * chipColors.length)];
+        ctx.globalAlpha = 0.38 + rand() * 0.32;
+        ctx.beginPath();
+        ctx.roundRect(-cw / 2, -ch / 2, cw, ch, 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(78, 52, 30, 0.25)';
+        ctx.lineWidth = 0.8;
+        ctx.stroke();
+        ctx.restore();
+      }
+      // Subtle mossy edge hints
+      for (let i = 0; i < 160; i++) {
+        const ang = rand() * Math.PI * 2;
+        const dist = size * (0.36 + rand() * 0.12);
+        ctx.fillStyle = 'rgba(104, 138, 84, 0.18)';
+        ctx.beginPath();
+        ctx.arc(cx + Math.cos(ang) * dist, cy + Math.sin(ang) * dist, 3 + rand() * 6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (style === 'meadow') {
+      // Painterly grass tufts & tiny clover/wildflower dots
+      for (let i = 0; i < 1100; i++) {
+        const ang = rand() * Math.PI * 2;
+        const dist = Math.sqrt(rand()) * (size * 0.485);
+        const x = cx + Math.cos(ang) * dist;
+        const y = cy + Math.sin(ang) * dist;
+        ctx.strokeStyle = i % 3 === 0 ? 'rgba(82, 122, 68, 0.34)' : 'rgba(116, 154, 88, 0.30)';
+        ctx.lineWidth = 1.2;
+        for (let b = -1; b <= 1; b++) {
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+          ctx.quadraticCurveTo(x + b * 3, y - 5, x + b * 5 + (rand() - 0.5) * 3, y - 8 - rand() * 5);
+          ctx.stroke();
+        }
+      }
+      for (let i = 0; i < 180; i++) {
+        const ang = rand() * Math.PI * 2;
+        const dist = Math.sqrt(rand()) * (size * 0.47);
+        ctx.fillStyle = i % 4 === 0 ? 'rgba(244, 212, 112, 0.65)' : 'rgba(255, 253, 244, 0.72)';
+        ctx.beginPath();
+        ctx.arc(cx + Math.cos(ang) * dist, cy + Math.sin(ang) * dist, 1.8 + rand() * 1.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (style === 'humus') {
+      // Dark earthy forest floor grain + fallen leaf silhouettes
+      for (let i = 0; i < 2000; i++) {
+        const ang = rand() * Math.PI * 2;
+        const dist = Math.sqrt(rand()) * (size * 0.485);
+        const x = cx + Math.cos(ang) * dist;
+        const y = cy + Math.sin(ang) * dist;
+        ctx.fillStyle =
+          i % 3 === 0
+            ? 'rgba(72, 52, 36, 0.30)'
+            : i % 3 === 1
+            ? 'rgba(104, 78, 54, 0.26)'
+            : 'rgba(164, 146, 122, 0.22)';
+        ctx.beginPath();
+        ctx.arc(x, y, 1.2 + rand() * 3.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // Scattered fallen leaves
+      for (let i = 0; i < 240; i++) {
+        const ang = rand() * Math.PI * 2;
+        const dist = Math.sqrt(rand()) * (size * 0.47);
+        ctx.save();
+        ctx.translate(cx + Math.cos(ang) * dist, cy + Math.sin(ang) * dist);
+        ctx.rotate(rand() * Math.PI * 2);
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(148, 102, 58, 0.32)' : 'rgba(116, 134, 82, 0.28)';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 7 + rand() * 5, 3 + rand() * 2.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    } else {
+      // Warm Mediterranean crushed limestone & terracotta gravel
+      const pebbleColors = ['#dfd4be', '#cfc1a6', '#c5ae8d', '#ebe3d3', '#b89f7d', '#c9997b'];
+      for (let i = 0; i < 1600; i++) {
+        const ang = rand() * Math.PI * 2;
+        const dist = Math.sqrt(rand()) * (size * 0.485);
+        const x = cx + Math.cos(ang) * dist;
+        const y = cy + Math.sin(ang) * dist;
+        const rx = 2.5 + rand() * 5.2;
+        const ry = 2.0 + rand() * 4.0;
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(rand() * Math.PI);
+        ctx.fillStyle = pebbleColors[Math.floor(rand() * pebbleColors.length)];
+        ctx.globalAlpha = 0.55 + rand() * 0.3;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(104, 86, 62, 0.24)';
+        ctx.lineWidth = 0.7;
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    // 4. Subtle concentric meter guide circles (1m..5m) & cardinal compass markings
     const pxPerMeter = size / (5.65 * 2);
-    ctx.strokeStyle = 'rgba(72, 102, 74, 0.16)';
+    const guideStroke =
+      style === 'humus' ? 'rgba(255, 250, 240, 0.22)' : 'rgba(54, 78, 56, 0.20)';
+    ctx.strokeStyle = guideStroke;
     ctx.lineWidth = 1.5;
     for (let m = 1; m <= 5; m++) {
       ctx.setLineDash(m === 2 || m === 4 ? [] : [8, 8]);
@@ -700,7 +898,6 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
     }
     ctx.setLineDash([]);
 
-    ctx.strokeStyle = 'rgba(72, 102, 74, 0.14)';
     ctx.beginPath();
     ctx.moveTo(cx, 36);
     ctx.lineTo(cx, size - 36);
@@ -708,7 +905,7 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
     ctx.lineTo(size - 36, cy);
     ctx.stroke();
 
-    ctx.fillStyle = 'rgba(34, 68, 48, 0.55)';
+    ctx.fillStyle = style === 'humus' ? 'rgba(255, 250, 240, 0.72)' : 'rgba(34, 62, 44, 0.62)';
     ctx.font = 'bold 28px monospace';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -720,6 +917,7 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
     const tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = 4;
+    this.groundTextureCache.set(style, tex);
     return tex;
   }
 
