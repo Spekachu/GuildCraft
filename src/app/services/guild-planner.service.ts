@@ -226,20 +226,43 @@ export class GuildPlannerService {
           });
         }
 
-        // 4. Guild helper synergies along the root zone / drip line
-        const reach = specA.radiusMeters + specB.radiusMeters + 1.25;
-        if (dist <= reach && dist >= 0.55) {
-          const aIsTree = specA.layer <= 3;
-          const bIsTree = specB.layer <= 3;
+        // 4. Guild helper synergies (trees, shrubs, AND everyday kitchen crops!)
+        const isCropHost = (s: GuildSpecies) =>
+          s.layer <= 3 ||
+          s.id === 'tomato' ||
+          s.id === 'pumpkin' ||
+          s.id === 'carrot' ||
+          s.id === 'potato' ||
+          s.id === 'grape';
 
-          if (aIsTree && specB.functions.includes('nitrogen-fixer')) {
+        const reach = specA.radiusMeters + specB.radiusMeters + 1.35;
+
+        // 4a. Classic Three Sisters climbing synergy (Runner Bean + Sweet Corn, even very close)
+        if (
+          dist <= 1.4 &&
+          ((specA.id === 'sweet_corn' && specB.id === 'runner_bean') ||
+            (specB.id === 'sweet_corn' && specA.id === 'runner_bean'))
+        ) {
+          links.push({
+            fromUid: specA.id === 'runner_bean' ? a.uid : b.uid,
+            toUid: specA.id === 'sweet_corn' ? a.uid : b.uid,
+            kind: 'synergy',
+            label: `Scarlet Runner Bean climbs Sweet Corn & fixes nitrogen (${distStr})`,
+          });
+        }
+
+        if (dist <= reach && dist >= 0.45) {
+          const aIsHost = isCropHost(specA);
+          const bIsHost = isCropHost(specB);
+
+          if (aIsHost && specB.functions.includes('nitrogen-fixer') && specA.id !== specB.id) {
             links.push({
               fromUid: b.uid,
               toUid: a.uid,
               kind: 'synergy',
               label: `${specB.name} feeds nitrogen to ${specA.name} (${distStr})`,
             });
-          } else if (bIsTree && specA.functions.includes('nitrogen-fixer')) {
+          } else if (bIsHost && specA.functions.includes('nitrogen-fixer') && specA.id !== specB.id) {
             links.push({
               fromUid: a.uid,
               toUid: b.uid,
@@ -248,14 +271,14 @@ export class GuildPlannerService {
             });
           }
 
-          if (aIsTree && specB.functions.includes('accumulator')) {
+          if (aIsHost && specB.functions.includes('accumulator') && specA.id !== specB.id) {
             links.push({
               fromUid: b.uid,
               toUid: a.uid,
               kind: 'synergy',
               label: `${specB.name} mines minerals for ${specA.name} (${distStr})`,
             });
-          } else if (bIsTree && specA.functions.includes('accumulator')) {
+          } else if (bIsHost && specA.functions.includes('accumulator') && specA.id !== specB.id) {
             links.push({
               fromUid: a.uid,
               toUid: b.uid,
@@ -264,19 +287,38 @@ export class GuildPlannerService {
             });
           }
 
-          if (aIsTree && specB.functions.includes('pest-confuser')) {
+          if (aIsHost && specB.functions.includes('pest-confuser') && specA.id !== specB.id) {
             links.push({
               fromUid: b.uid,
               toUid: a.uid,
               kind: 'synergy',
               label: `${specB.name} protects ${specA.name} from pests (${distStr})`,
             });
-          } else if (bIsTree && specA.functions.includes('pest-confuser')) {
+          } else if (bIsHost && specA.functions.includes('pest-confuser') && specA.id !== specB.id) {
             links.push({
               fromUid: a.uid,
               toUid: b.uid,
               kind: 'synergy',
               label: `${specA.name} protects ${specB.name} from pests (${distStr})`,
+            });
+          }
+
+          // 4b. Living mulch groundcover synergy (Pumpkin, Strawberry, Clover shading taller crops/shrubs)
+          const aIsTaller = specA.layer <= 3 || specA.id === 'tomato';
+          const bIsTaller = specB.layer <= 3 || specB.id === 'tomato';
+          if (aIsTaller && specB.layer === 5 && specB.functions.includes('mulch')) {
+            links.push({
+              fromUid: b.uid,
+              toUid: a.uid,
+              kind: 'synergy',
+              label: `${specB.name} acts as living mulch for ${specA.name} (${distStr})`,
+            });
+          } else if (bIsTaller && specA.layer === 5 && specA.functions.includes('mulch')) {
+            links.push({
+              fromUid: a.uid,
+              toUid: b.uid,
+              kind: 'synergy',
+              label: `${specA.name} acts as living mulch for ${specB.name} (${distStr})`,
             });
           }
         }
@@ -506,26 +548,63 @@ export class GuildPlannerService {
         }
       }
 
-      // 6. Drip-line & guild helper synergies
-      const reach = spec.radiusMeters + otherSpec.radiusMeters + 1.25;
-      if (dist <= reach && dist >= 0.6) {
+      // 6. Drip-line, kitchen-crop, Three Sisters & living-mulch synergies
+      const isCropHost = (s: GuildSpecies) =>
+        s.layer <= 3 ||
+        s.id === 'tomato' ||
+        s.id === 'pumpkin' ||
+        s.id === 'carrot' ||
+        s.id === 'potato' ||
+        s.id === 'grape';
+
+      if (
+        dist <= 1.4 &&
+        ((spec.id === 'sweet_corn' && otherSpec.id === 'runner_bean') ||
+          (spec.id === 'runner_bean' && otherSpec.id === 'sweet_corn'))
+      ) {
+        reasons.push(`Three Sisters pair: Bean climbs Sweet Corn & fixes nitrogen (${distStr})`);
+        previewLinks.push({ x: other.x, y: other.y, kind: 'synergy', distanceMeters: dist });
+      }
+
+      const reach = spec.radiusMeters + otherSpec.radiusMeters + 1.35;
+      if (dist <= reach && dist >= 0.45 && spec.id !== otherSpec.id) {
         const onDripLine =
           otherSpec.layer <= 2 &&
           dist >= otherSpec.radiusMeters * 0.65 &&
           dist <= otherSpec.radiusMeters * 1.35;
         const dripNote = onDripLine ? `ideal drip line, ${distStr}` : distStr;
 
-        if (otherSpec.layer <= 3 && spec.functions.includes('nitrogen-fixer')) {
+        if (isCropHost(otherSpec) && spec.functions.includes('nitrogen-fixer')) {
           reasons.push(`Feeds nitrogen to ${otherSpec.name} (${dripNote})`);
           previewLinks.push({ x: other.x, y: other.y, kind: 'synergy', distanceMeters: dist });
-        } else if (spec.layer <= 3 && otherSpec.functions.includes('nitrogen-fixer')) {
+        } else if (isCropHost(spec) && otherSpec.functions.includes('nitrogen-fixer')) {
           reasons.push(`Gets nitrogen from ${otherSpec.name} (${distStr})`);
           previewLinks.push({ x: other.x, y: other.y, kind: 'synergy', distanceMeters: dist });
-        } else if (otherSpec.layer <= 3 && spec.functions.includes('accumulator')) {
+        } else if (isCropHost(otherSpec) && spec.functions.includes('accumulator')) {
           reasons.push(`Mines deep minerals for ${otherSpec.name} (${dripNote})`);
           previewLinks.push({ x: other.x, y: other.y, kind: 'synergy', distanceMeters: dist });
-        } else if (otherSpec.layer <= 3 && spec.functions.includes('pest-confuser')) {
+        } else if (isCropHost(spec) && otherSpec.functions.includes('accumulator')) {
+          reasons.push(`Gets minerals from ${otherSpec.name} (${distStr})`);
+          previewLinks.push({ x: other.x, y: other.y, kind: 'synergy', distanceMeters: dist });
+        } else if (isCropHost(otherSpec) && spec.functions.includes('pest-confuser')) {
           reasons.push(`Protects ${otherSpec.name} from pests (${dripNote})`);
+          previewLinks.push({ x: other.x, y: other.y, kind: 'synergy', distanceMeters: dist });
+        } else if (isCropHost(spec) && otherSpec.functions.includes('pest-confuser')) {
+          reasons.push(`Protected from pests by ${otherSpec.name} (${distStr})`);
+          previewLinks.push({ x: other.x, y: other.y, kind: 'synergy', distanceMeters: dist });
+        } else if (
+          (otherSpec.layer <= 3 || otherSpec.id === 'tomato') &&
+          spec.layer === 5 &&
+          spec.functions.includes('mulch')
+        ) {
+          reasons.push(`Acts as living mulch for ${otherSpec.name} (${distStr})`);
+          previewLinks.push({ x: other.x, y: other.y, kind: 'synergy', distanceMeters: dist });
+        } else if (
+          (spec.layer <= 3 || spec.id === 'tomato') &&
+          otherSpec.layer === 5 &&
+          otherSpec.functions.includes('mulch')
+        ) {
+          reasons.push(`Soil shaded by ${otherSpec.name} living mulch (${distStr})`);
           previewLinks.push({ x: other.x, y: other.y, kind: 'synergy', distanceMeters: dist });
         }
       }
