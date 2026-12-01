@@ -159,7 +159,25 @@ export class GuildPlannerService {
         if (!specB) continue;
 
         const dist = Math.hypot(a.x - b.x, a.y - b.y);
-        const distStr = `${dist.toFixed(1)} m`;
+        const distStr = this.formatLength(dist);
+
+        // 0. Root-crop digging warning (carrots/potatoes under tree feeder roots)
+        const isDigCrop = (id: string) => id === 'carrot' || id === 'potato';
+        if (specA.layer <= 2 && isDigCrop(specB.id) && dist < specA.radiusMeters * 0.95) {
+          links.push({
+            fromUid: a.uid,
+            toUid: b.uid,
+            kind: 'warning',
+            label: `${specB.name} requires digging — plant outside ${specA.name} drip line to protect tree roots`,
+          });
+        } else if (specB.layer <= 2 && isDigCrop(specA.id) && dist < specB.radiusMeters * 0.95) {
+          links.push({
+            fromUid: b.uid,
+            toUid: a.uid,
+            kind: 'warning',
+            label: `${specA.name} requires digging — plant outside ${specB.name} drip line to protect tree roots`,
+          });
+        }
 
         // 1. Trunk clearance warning (< 0.6m from a canopy/sub-canopy trunk, except vines)
         if (specA.layer <= 2 && specB.layer !== 7 && dist < 0.6) {
@@ -348,6 +366,13 @@ export class GuildPlannerService {
           kind: 'warning',
           label: `${specA.name} prefers neutral-to-alkaline soil — lime lightly around its roots`,
         });
+      } else if (soil !== 'acidic' && specA.id === 'blueberry') {
+        links.push({
+          fromUid: a.uid,
+          toUid: a.uid,
+          kind: 'warning',
+          label: `${specA.name} needs acidic soil (pH 4.5–5.5) — mulch with pine needles or switch soil to Acidic Forest`,
+        });
       }
     }
 
@@ -418,7 +443,17 @@ export class GuildPlannerService {
       if (!otherSpec) continue;
 
       const dist = Math.hypot(x - other.x, y - other.y);
-      const distStr = `${dist.toFixed(1)} m`;
+      const distStr = this.formatLength(dist);
+
+      // 0. Digging root crops (carrots/potatoes) under tree feeder roots
+      if (
+        (spec.id === 'carrot' || spec.id === 'potato') &&
+        otherSpec.layer <= 2 &&
+        dist < otherSpec.radiusMeters * 0.95
+      ) {
+        warnings.push(`Needs digging — plant outside ${otherSpec.name} drip line to protect tree roots`);
+        previewLinks.push({ x: other.x, y: other.y, kind: 'warning', distanceMeters: dist });
+      }
 
       // 1. Keep trunk clear (< 0.6m from canopy/sub-canopy trunk)
       if (otherSpec.layer <= 2 && spec.layer !== 7 && dist < 0.6) {
@@ -656,6 +691,11 @@ export class GuildPlannerService {
       this.climate.set(preset.climate);
       this.plotShape.set(preset.plotShape ?? 'circle');
       this.activePresetId.set(preset.id);
+      if (preset.id === 'backyard_berry_patch') {
+        this.soilType.set('acidic');
+      } else if (this.soilType() === 'acidic') {
+        this.soilType.set('loam');
+      }
       if (preset.climate === 'mediterranean') {
         this.groundStyle.set('gravel');
       } else if (preset.category === 'Shade & Edge') {

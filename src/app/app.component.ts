@@ -357,7 +357,18 @@ import { GuildAnalyticsComponent } from './components/guild-analytics/guild-anal
               </button>
             }
 
-            <div class="space-y-2 max-h-[650px] overflow-y-auto pr-1">
+            <!-- Instant Species Search -->
+            <div class="relative">
+              <input
+                type="search"
+                [value]="speciesSearch()"
+                (input)="onSearchInput($event)"
+                placeholder="Search 28 plants (e.g. blueberry, tomato)..."
+                class="w-full px-3 py-1.5 rounded-xl border border-[#d6e0d9] bg-[#f8faf8] text-xs text-[#14261c] placeholder:text-[#7c8f83] focus:outline-none focus:border-[#1b6b43] focus:bg-white transition-colors"
+              />
+            </div>
+
+            <div class="space-y-2 max-h-[610px] overflow-y-auto pr-1">
               @for (spec of filteredSpecies(); track spec.id) {
                 @let active = planner.activeBrushSpeciesId() === spec.id;
                 <button
@@ -784,14 +795,29 @@ export class AppComponent {
   readonly showPlantingPlan = signal(false);
   readonly selectedCategory = signal<'All' | PresetCategory>('All');
   readonly selectedLayerFilter = signal<number | null>(null);
+  readonly speciesSearch = signal<string>('');
   readonly shared = signal(false);
   readonly lightboxSpecies = signal<GuildSpecies | null>(null);
 
   readonly filteredSpecies = computed(() => {
     const all = this.planner.availableSpecies();
     const layer = this.selectedLayerFilter();
-    return layer === null ? all : all.filter((s) => s.layer === layer);
+    const q = this.speciesSearch().trim().toLowerCase();
+    return all.filter((s) => {
+      if (layer !== null && s.layer !== layer) return false;
+      if (!q) return true;
+      return (
+        s.name.toLowerCase().includes(q) ||
+        s.scientificName.toLowerCase().includes(q) ||
+        s.layerLabel.toLowerCase().includes(q) ||
+        s.shortNote.toLowerCase().includes(q)
+      );
+    });
   });
+
+  onSearchInput(event: Event): void {
+    this.speciesSearch.set((event.target as HTMLInputElement).value);
+  }
 
   readonly filteredPresets = computed(() => {
     const cat = this.selectedCategory();
