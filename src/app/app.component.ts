@@ -145,73 +145,82 @@ import { GuildAnalyticsComponent } from './components/guild-analytics/guild-anal
           }
         </div>
 
-        <div class="grid grid-cols-1 lg:grid-cols-[290px_minmax(0,1fr)_310px] xl:grid-cols-[310px_minmax(0,1fr)_330px] gap-4 lg:gap-6 items-start">
-          <!-- Center Stage (renders FIRST on mobile!) -->
-          <section class="order-1 lg:order-2 min-w-0 space-y-3">
+        <div
+          class="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_300px] lg:grid-cols-[minmax(0,1fr)_320px] gap-4 lg:gap-6 items-start"
+          [ngClass]="
+            paletteCollapsed()
+              ? 'xl:grid-cols-[56px_minmax(0,1fr)_330px]'
+              : 'xl:grid-cols-[310px_minmax(0,1fr)_330px]'
+          "
+        >
+          <!-- Center Stage (renders FIRST on mobile & left column on mid-size 2-column screens) -->
+          <section class="order-1 xl:order-2 min-w-0 space-y-3">
             <app-guild-turntable-3d (zoomPlate)="lightboxSpecies.set($event)" />
 
-            <!-- Ecological Story Card for Active Preset -->
-            @if (planner.activePreset(); as pr) {
-              <div class="studio-panel px-4 py-3 bg-[#f9fbf8] border-l-4 border-l-[#1b6b43] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <div class="space-y-0.5">
-                  <div class="flex flex-wrap items-center gap-2">
-                    <span class="font-display font-bold text-sm text-[#14261c]">{{ pr.name }}</span>
-                    <span class="font-mono text-[10px] px-2 py-0.5 rounded-full bg-[#e8f4ec] text-[#145334]">
-                      {{ pr.site }}
-                    </span>
-                  </div>
-                  <p class="text-xs text-[#4b5f53] leading-relaxed">{{ pr.story }}</p>
+            <!-- Collapsible Plant Selector for Small & Mid-Size Screens (< xl) -->
+            <div class="xl:hidden studio-panel p-3 space-y-2">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2 min-w-0">
+                  <button
+                    type="button"
+                    (click)="paletteCollapsed.set(!paletteCollapsed())"
+                    class="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-[#1b6b43] font-bold hover:text-[#124d2f]"
+                    [attr.aria-expanded]="!paletteCollapsed()"
+                  >
+                    <span>{{ paletteCollapsed() ? '▸' : '▾' }}</span>
+                    <span>Plant Selector ({{ filteredSpecies().length }})</span>
+                  </button>
+                  @if (!paletteCollapsed()) {
+                    <button
+                      type="button"
+                      (click)="showLayerLegend.set(!showLayerLegend())"
+                      class="px-2 py-0.5 rounded-full text-[10px] font-semibold border transition-colors"
+                      [class]="
+                        showLayerLegend()
+                          ? 'bg-[#1b6b43] text-white border-[#1b6b43]'
+                          : 'bg-[#f4f7f5] text-[#284533] border-[#d3e0d7]'
+                      "
+                    >
+                      ? 7 Layers
+                    </button>
+                  }
                 </div>
-                <button
-                  type="button"
-                  (click)="showLibrary.set(true)"
-                  class="shrink-0 self-start sm:self-center px-2.5 py-1 rounded-lg bg-white border border-[#d6e0d9] text-[11px] font-semibold text-[#1b6b43] hover:bg-[#eef5f0]"
-                >
-                  Browse All →
-                </button>
+                <div class="flex items-center gap-1.5">
+                  @if (planner.activeBrushSpeciesId()) {
+                    <button
+                      type="button"
+                      (click)="planner.activeBrushSpeciesId.set(null)"
+                      class="px-2 py-0.5 rounded-md bg-[#14261c] text-white text-[11px] font-semibold"
+                    >
+                      Done
+                    </button>
+                  } @else if (!paletteCollapsed() && selectedLayerFilter() !== null) {
+                    <button
+                      type="button"
+                      (click)="selectedLayerFilter.set(null)"
+                      class="text-[11px] font-semibold text-[#1b6b43]"
+                    >
+                      Show All
+                    </button>
+                  }
+                  <button
+                    type="button"
+                    (click)="paletteCollapsed.set(!paletteCollapsed())"
+                    class="px-2 py-0.5 rounded-lg bg-[#f4f7f5] hover:bg-[#e7efe9] border border-[#d6e2d9] text-[10px] font-semibold text-[#284533]"
+                  >
+                    {{ paletteCollapsed() ? 'Expand' : 'Collapse' }}
+                  </button>
+                </div>
               </div>
-            }
 
-            <!-- Mobile-Only Horizontal Swipeable Plant Tray right below the Stage -->
-            <div class="lg:hidden studio-panel p-3 space-y-2">
-              <div class="flex items-center justify-between gap-2">
-                <div class="flex items-center gap-2">
-                  <span class="font-mono text-[10px] uppercase tracking-wider text-[#1b6b43] font-semibold">
-                    Tap a Plant to Place
-                  </span>
-                  <button
-                    type="button"
-                    (click)="showLayerLegend.set(!showLayerLegend())"
-                    class="px-2 py-0.5 rounded-full text-[10px] font-semibold border transition-colors"
-                    [class]="
-                      showLayerLegend()
-                        ? 'bg-[#1b6b43] text-white border-[#1b6b43]'
-                        : 'bg-[#f4f7f5] text-[#284533] border-[#d3e0d7]'
-                    "
-                  >
-                    ? 7 Layers
-                  </button>
-                </div>
-                @if (planner.activeBrushSpeciesId()) {
-                  <button
-                    type="button"
-                    (click)="planner.activeBrushSpeciesId.set(null)"
-                    class="px-2 py-0.5 rounded-md bg-[#14261c] text-white text-[11px] font-semibold"
-                  >
-                    Done
-                  </button>
-                } @else if (selectedLayerFilter() !== null) {
-                  <button
-                    type="button"
-                    (click)="selectedLayerFilter.set(null)"
-                    class="text-[11px] font-semibold text-[#1b6b43]"
-                  >
-                    Show All
-                  </button>
-                } @else {
-                  <span class="text-[11px] text-[#56695d]">Swipe →</span>
-                }
-              </div>
+              @if (!paletteCollapsed()) {
+                <input
+                  type="search"
+                  [value]="speciesSearch()"
+                  (input)="onSearchInput($event)"
+                  placeholder="Search 28 plants (e.g. blueberry, tomato)..."
+                  class="w-full px-3 py-1.5 rounded-xl border border-[#d6e0d9] bg-[#f8faf8] text-xs text-[#14261c] placeholder:text-[#7c8f83] focus:outline-none focus:border-[#1b6b43] focus:bg-white transition-colors"
+                />
 
               @if (showLayerLegend()) {
                 <div class="rounded-xl bg-[#f7faf7] border border-[#dce6de] p-2.5 space-y-1.5 text-[11px]">
@@ -277,33 +286,85 @@ import { GuildAnalyticsComponent } from './components/guild-analytics/guild-anal
                   </button>
                 }
               </div>
+              }
             </div>
+
+            <!-- Ecological Story Card for Active Preset -->
+            @if (planner.activePreset(); as pr) {
+              <div class="studio-panel px-4 py-3 bg-[#f9fbf8] border-l-4 border-l-[#1b6b43] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div class="space-y-0.5">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class="font-display font-bold text-sm text-[#14261c]">{{ pr.name }}</span>
+                    <span class="font-mono text-[10px] px-2 py-0.5 rounded-full bg-[#e8f4ec] text-[#145334]">
+                      {{ pr.site }}
+                    </span>
+                  </div>
+                  <p class="text-xs text-[#4b5f53] leading-relaxed">{{ pr.story }}</p>
+                </div>
+                <button
+                  type="button"
+                  (click)="showLibrary.set(true)"
+                  class="shrink-0 self-start sm:self-center px-2.5 py-1 rounded-lg bg-white border border-[#d6e0d9] text-[11px] font-semibold text-[#1b6b43] hover:bg-[#eef5f0]"
+                >
+                  Browse All →
+                </button>
+              </div>
+            }
           </section>
 
-          <!-- Desktop Left Sidebar: Full Plant Species Palette -->
-          <aside class="hidden lg:block lg:order-1 min-w-0 studio-panel p-4 space-y-3">
+          <!-- Wide-Desktop Left Sidebar: Collapsible Plant Species Palette (xl+) -->
+          <aside
+            class="hidden xl:block xl:order-1 min-w-0 studio-panel transition-all"
+            [ngClass]="paletteCollapsed() ? 'p-2 flex flex-col items-center gap-2' : 'p-4 space-y-3'"
+          >
+            @if (paletteCollapsed()) {
+              <button
+                type="button"
+                (click)="paletteCollapsed.set(false)"
+                class="w-full py-3 rounded-xl bg-[#eef6f1] hover:bg-[#dfeee5] border border-[#cde2d4] text-[#1b6b43] flex flex-col items-center gap-2 transition-colors"
+                title="Expand Plant Selector"
+              >
+                <span class="text-sm font-bold leading-none">»</span>
+                <span
+                  class="font-mono text-[10px] uppercase tracking-wider font-bold"
+                  style="writing-mode: vertical-rl; transform: rotate(180deg);"
+                >
+                  Plants ({{ filteredSpecies().length }})
+                </span>
+              </button>
+            } @else {
             <div class="flex items-start justify-between gap-2">
-              <div>
+              <div class="min-w-0">
                 <p class="font-mono text-[10px] uppercase tracking-wider text-[#1b6b43] font-semibold">
                   Plant Palette ({{ filteredSpecies().length }})
                 </p>
                 <p class="text-xs text-[#56695d] mt-0.5">
-                  Click any plant to place it on the bed (hold Shift for multiples).
+                  Click any plant to place (hold Shift for multiples).
                 </p>
               </div>
-              <button
-                type="button"
-                (click)="showLayerLegend.set(!showLayerLegend())"
-                class="shrink-0 px-2 py-1 rounded-lg text-[10px] font-semibold border transition-colors"
-                [class]="
-                  showLayerLegend()
-                    ? 'bg-[#1b6b43] text-white border-[#1b6b43]'
-                    : 'bg-[#f4f7f5] text-[#284533] border-[#d3e0d7] hover:bg-white'
-                "
-                title="Explain the 7 Food Forest Layers (L1–L7)"
-              >
-                ? 7 Layers
-              </button>
+              <div class="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  (click)="showLayerLegend.set(!showLayerLegend())"
+                  class="px-2 py-1 rounded-lg text-[10px] font-semibold border transition-colors"
+                  [class]="
+                    showLayerLegend()
+                      ? 'bg-[#1b6b43] text-white border-[#1b6b43]'
+                      : 'bg-[#f4f7f5] text-[#284533] border-[#d3e0d7] hover:bg-white'
+                  "
+                  title="Explain the 7 Food Forest Layers (L1–L7)"
+                >
+                  ? 7L
+                </button>
+                <button
+                  type="button"
+                  (click)="paletteCollapsed.set(true)"
+                  class="px-1.5 py-1 rounded-lg text-[11px] font-bold border bg-[#f4f7f5] text-[#284533] border-[#d3e0d7] hover:bg-white transition-colors"
+                  title="Collapse Plant Palette for a wider 3D view"
+                >
+                  «
+                </button>
+              </div>
             </div>
 
             @if (showLayerLegend()) {
@@ -410,10 +471,11 @@ import { GuildAnalyticsComponent } from './components/guild-analytics/guild-anal
                 </button>
               }
             </div>
+            }
           </aside>
 
           <!-- Right: Live Ecological Analytics & Harvest Calendar -->
-          <aside class="order-2 lg:order-3 min-w-0">
+          <aside class="order-2 xl:order-3 min-w-0">
             <app-guild-analytics (zoomPlate)="lightboxSpecies.set($event)" />
           </aside>
         </div>
@@ -953,6 +1015,7 @@ export class AppComponent {
   ];
 
   readonly showLayerLegend = signal(false);
+  readonly paletteCollapsed = signal(false);
   readonly showLibrary = signal(false);
   readonly showPlantingPlan = signal(false);
   readonly selectedCategory = signal<'All' | PresetCategory>('All');
