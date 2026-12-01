@@ -34,7 +34,9 @@ interface BillboardEntry {
   group: THREE.Group;
   card: THREE.Mesh;
   label: THREE.Sprite | null;
-  baseHeight: number;
+  isSelected: boolean;
+  baseLabelVisible: boolean;
+  baseLabelOpacity: number;
   worldX: number;
   worldZ: number;
 }
@@ -1535,16 +1537,16 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
       group.add(card);
       this.interactiveTargets.push(card);
 
-      let label: THREE.Sprite | null = null;
-      if (showLabels || isSelected) {
-        const labelText = isInHarvest ? `✦ ${spec.name}` : spec.name;
-        label = this.createLabelSprite(labelText, isSelected, isInHarvest, isSeasonDimmed);
-        label.position.y = height + 0.26;
-        label.userData['uid'] = p.uid;
-        label.userData['isPriorityTarget'] = true;
-        group.add(label);
-        this.interactiveTargets.push(label);
-      }
+      const labelText = isInHarvest ? `✦ ${spec.name}` : spec.name;
+      const baseLabelVisible = showLabels || isSelected;
+      const baseLabelOpacity = isSeasonDimmed ? 0.35 : 1.0;
+      const label = this.createLabelSprite(labelText, isSelected, isInHarvest, isSeasonDimmed);
+      label.position.y = height + 0.26;
+      label.visible = baseLabelVisible;
+      label.userData['uid'] = p.uid;
+      label.userData['isPriorityTarget'] = true;
+      group.add(label);
+      this.interactiveTargets.push(label);
 
       this.dynamicGroup.add(group);
       this.billboards.push({
@@ -1552,7 +1554,9 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
         group,
         card,
         label,
-        baseHeight: height,
+        isSelected,
+        baseLabelVisible,
+        baseLabelOpacity,
         worldX: wx,
         worldZ: wz,
       });
@@ -1819,10 +1823,17 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
     const selectedLink = this.selectedLinkKey();
 
     for (const b of this.billboards) {
+      if (!b.label) continue;
       const isHovered = b.uid === hoveredPlant;
-      const scale = isHovered ? 1.07 : 1.0;
-      b.card.scale.set(scale, scale, 1);
-      b.card.position.y = b.baseHeight * 0.5 * scale;
+      b.label.visible = b.baseLabelVisible || isHovered;
+      const mat = b.label.material as THREE.SpriteMaterial;
+      if (isHovered) {
+        mat.opacity = 1.0;
+        mat.color.setHex(b.isSelected ? 0xffffff : 0xd3f5e0);
+      } else {
+        mat.opacity = b.baseLabelOpacity;
+        mat.color.setHex(0xffffff);
+      }
     }
 
     for (const lv of this.linkVisuals) {
@@ -1835,17 +1846,13 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
         lv.tubeMat.opacity = 0.98;
         lv.beadMat.color.setHex(isWarning ? 0xff4d4d : 0x10b981);
         lv.beadMat.opacity = 1.0;
-        lv.bead.scale.setScalar(isHovered ? 1.48 : 1.32);
         lv.haloMat.opacity = isHovered ? 0.85 : 0.65;
-        lv.halo.scale.setScalar(isHovered ? 1.65 : 1.35);
       } else {
         lv.tubeMat.color.setHex(isWarning ? 0xd94848 : 0x1b8a52);
         lv.tubeMat.opacity = selectedLink ? 0.32 : isWarning ? 0.85 : 0.68;
         lv.beadMat.color.setHex(isWarning ? 0xef4444 : 0x16a34a);
         lv.beadMat.opacity = selectedLink ? 0.35 : 0.92;
-        lv.bead.scale.setScalar(1.0);
         lv.haloMat.opacity = selectedLink ? 0.14 : 0.38;
-        lv.halo.scale.setScalar(1.0);
       }
     }
   }
@@ -1856,10 +1863,11 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
     this.updatePointerNdc(event);
     this.raycaster.setFromCamera(this.pointerNdc, this.camera);
 
-    // 1. Find closest valid plant hit (ignoring empty transparent margins of billboard squares)
+    // 1. Find closest valid plant hit (ignoring hidden labels & empty transparent margins of billboard squares)
     let bestPlant: { uid: string; distance: number; isPriority: boolean } | null = null;
     const plantHits = this.raycaster.intersectObjects(this.interactiveTargets, false);
     for (const hit of plantHits) {
+      if (!hit.object.visible) continue;
       const uid = hit.object.userData['uid'] as string | undefined;
       if (!uid) continue;
       if (hit.object.userData['isPlantCard'] && hit.uv) {
@@ -1875,7 +1883,7 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
       break;
     }
 
-    // 2. Find closest synergy/warning arc hit (bead or curve)
+    // 2. Find closest synergy/warning orb hit
     let bestLink: { linkKey: string; distance: number; isBead: boolean } | null = null;
     if (this.planner.showSynergies() && this.linkHitTargets.length > 0) {
       const linkHits = this.raycaster.intersectObjects(this.linkHitTargets, false);
@@ -1895,7 +1903,6 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
     if (bestPlant && bestLink) {
       if (bestPlant.isPriority) return { type: 'plant', uid: bestPlant.uid };
       if (bestLink.isBead) return { type: 'link', linkKey: bestLink.linkKey };
-      // Prefer whichever is closer, with a small 0.75m bias toward arcs so they're easy to grab
       return bestLink.distance <= bestPlant.distance + 0.75
         ? { type: 'link', linkKey: bestLink.linkKey }
         : { type: 'plant', uid: bestPlant.uid };
@@ -1910,6 +1917,7 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
     this.raycaster.setFromCamera(this.pointerNdc, this.camera);
     const hits = this.raycaster.intersectObjects(this.interactiveTargets, false);
     for (const hit of hits) {
+      if (!hit.object.visible) continue;
       const uid = hit.object.userData['uid'] as string | undefined;
       if (!uid) continue;
       if (hit.object.userData['isPlantCard'] && hit.uv) {
