@@ -11,6 +11,7 @@ import {
   LAYER_META,
   PresetCategory,
   SOIL_META,
+  SPECIES_BY_ID,
   SoilType,
 } from './data/guild-species';
 import { GuildTurntable3dComponent } from './components/guild-turntable-3d/guild-turntable-3d.component';
@@ -21,7 +22,7 @@ import { GuildAnalyticsComponent } from './components/guild-analytics/guild-anal
   standalone: true,
   imports: [CommonModule, GuildTurntable3dComponent, GuildAnalyticsComponent],
   template: `
-    <div class="min-h-screen flex flex-col">
+    <div class="min-h-screen flex flex-col print:min-h-0 print:block">
       <!-- Sleek Studio Header -->
       <header class="bg-white/92 backdrop-blur-md border-b border-[#dce4de] sticky top-0 z-30 print:hidden">
         <div class="max-w-[2200px] mx-auto px-3.5 sm:px-6 lg:px-8 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
@@ -588,14 +589,14 @@ import { GuildAnalyticsComponent } from './components/guild-analytics/guild-anal
       <!-- Printable Nursery Shopping List, Planting Guide & Custom Bed Size Modal -->
       @if (showPlantingPlan()) {
         <div
-          class="fixed inset-0 z-[96] bg-[#14261c]/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6 print:static print:bg-white print:p-0"
+          class="fixed inset-0 z-[96] bg-[#14261c]/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6 print:static print:inset-auto print:block print:bg-white print:backdrop-blur-none print:p-0"
           (click)="showPlantingPlan.set(false)"
         >
           <div
-            class="studio-panel max-w-3xl w-full max-h-[90vh] flex flex-col overflow-hidden print:max-h-none print:shadow-none print:border-0"
+            class="studio-panel max-w-3xl w-full max-h-[90vh] flex flex-col overflow-hidden print:block print:max-w-none print:max-h-none print:overflow-visible print:shadow-none print:border-0"
             (click)="$event.stopPropagation()"
           >
-            <div class="px-5 py-4 border-b border-[#dce4de] bg-[#f8faf8] flex flex-wrap items-center justify-between gap-3">
+            <div class="px-5 py-4 border-b border-[#dce4de] bg-[#f8faf8] flex flex-wrap items-center justify-between gap-3 print:bg-white print:px-0 print:pt-0">
               <div>
                 <p class="font-mono text-[10px] uppercase tracking-wider text-[#1b6b43] font-semibold">
                   Homestead Planting Sheet · {{ planner.formatBedDimensions() }} · {{ soilMeta[planner.soilType()].label }}
@@ -622,7 +623,7 @@ import { GuildAnalyticsComponent } from './components/guild-analytics/guild-anal
               </div>
             </div>
 
-            <div class="p-5 overflow-y-auto space-y-5">
+            <div class="p-5 overflow-y-auto space-y-5 print:overflow-visible print:px-0 print:py-4">
               <!-- Custom Bed Dimensions Tool (hidden when printing) -->
               <div class="rounded-xl bg-[#f7faf7] border border-[#dce6de] p-3.5 flex flex-wrap items-center justify-between gap-3 print:hidden">
                 <div>
@@ -664,6 +665,137 @@ import { GuildAnalyticsComponent } from './components/guild-analytics/guild-anal
                   </button>
                 </div>
               </div>
+
+              <!-- Scaled Top-Down Printable Garden Layout Map (Vector SVG) -->
+              @if (printLayoutData(); as map) {
+                <div class="space-y-2 print:break-inside-avoid">
+                  <div class="flex items-center justify-between">
+                    <h3 class="font-display font-bold text-sm text-[#14261c]">
+                      Top-Down Planting Blueprint
+                    </h3>
+                    <span class="font-mono text-[10px] text-[#56695d]">
+                      N ↑ Shade · S ↓ Sun · Grid = 1 m
+                    </span>
+                  </div>
+                  <div class="rounded-xl border border-[#dce4de] bg-[#faf9f4] p-2.5 flex justify-center">
+                    <svg
+                      [attr.viewBox]="'0 0 ' + map.vbW + ' ' + map.vbH"
+                      class="w-full max-h-[280px] print:max-h-[300px] h-auto"
+                      role="img"
+                      aria-label="Top-down planting blueprint"
+                    >
+                      <!-- Subtle 1m Grid -->
+                      @for (gx of map.gridX; track gx) {
+                        <line
+                          [attr.x1]="gx"
+                          [attr.y1]="map.pad"
+                          [attr.x2]="gx"
+                          [attr.y2]="map.vbH - map.pad"
+                          stroke="#e2e6dc"
+                          stroke-width="0.03"
+                        />
+                      }
+                      @for (gy of map.gridY; track gy) {
+                        <line
+                          [attr.x1]="map.pad"
+                          [attr.y1]="gy"
+                          [attr.x2]="map.vbW - map.pad"
+                          [attr.y2]="gy"
+                          stroke="#e2e6dc"
+                          stroke-width="0.03"
+                        />
+                      }
+
+                      <!-- Bed Outline -->
+                      @if (planner.plotShape() === 'circle') {
+                        <ellipse
+                          [attr.cx]="map.pad + map.w / 2"
+                          [attr.cy]="map.pad + map.h / 2"
+                          [attr.rx]="map.w / 2"
+                          [attr.ry]="map.h / 2"
+                          fill="#f3efe3"
+                          fill-opacity="0.55"
+                          stroke="#8da694"
+                          stroke-width="0.06"
+                        />
+                      } @else {
+                        <rect
+                          [attr.x]="map.pad"
+                          [attr.y]="map.pad"
+                          [attr.width]="map.w"
+                          [attr.height]="map.h"
+                          rx="0.2"
+                          fill="#f3efe3"
+                          fill-opacity="0.55"
+                          stroke="#8da694"
+                          stroke-width="0.06"
+                        />
+                      }
+
+                      <!-- Synergy Connections -->
+                      @for (seg of map.synergySegments; track $index) {
+                        <line
+                          [attr.x1]="seg.x1"
+                          [attr.y1]="seg.y1"
+                          [attr.x2]="seg.x2"
+                          [attr.y2]="seg.y2"
+                          stroke="#1b8a52"
+                          stroke-width="0.04"
+                          stroke-dasharray="0.14 0.1"
+                          stroke-opacity="0.55"
+                        />
+                      }
+
+                      <!-- Canopy Spreads & Plant Markers -->
+                      @for (pt of map.points; track pt.uid) {
+                        <circle
+                          [attr.cx]="pt.x"
+                          [attr.cy]="pt.y"
+                          [attr.r]="pt.r"
+                          [attr.fill]="pt.color"
+                          fill-opacity="0.14"
+                          [attr.stroke]="pt.color"
+                          stroke-width="0.04"
+                          stroke-opacity="0.65"
+                        />
+                        <circle
+                          [attr.cx]="pt.x"
+                          [attr.cy]="pt.y"
+                          r="0.13"
+                          [attr.fill]="pt.color"
+                          stroke="#ffffff"
+                          stroke-width="0.04"
+                        />
+                        <text
+                          [attr.x]="pt.x"
+                          [attr.y]="pt.y - 0.2"
+                          text-anchor="middle"
+                          font-size="0.28"
+                          font-weight="700"
+                          fill="#14261c"
+                          stroke="#faf9f4"
+                          stroke-width="0.06"
+                          paint-order="stroke"
+                        >
+                          {{ pt.name }}
+                        </text>
+                      }
+
+                      <!-- Compass North -->
+                      <text
+                        [attr.x]="map.vbW / 2"
+                        [attr.y]="map.pad * 0.65"
+                        text-anchor="middle"
+                        font-size="0.32"
+                        font-weight="700"
+                        fill="#1b6b43"
+                      >
+                        N ↑
+                      </text>
+                    </svg>
+                  </div>
+                </div>
+              }
 
               <!-- Nursery Shopping Checklist -->
               <div class="space-y-2.5">
@@ -843,6 +975,67 @@ export class AppComponent {
         s.shortNote.toLowerCase().includes(q)
       );
     });
+  });
+
+  readonly printLayoutData = computed(() => {
+    const plants = this.planner.plants();
+    if (plants.length === 0) return null;
+    // Track plot shape and custom dimensions
+    this.planner.plotShape();
+    this.planner.customWidth();
+    this.planner.customHeight();
+    const w = this.planner.yardWidth;
+    const h = this.planner.yardHeight;
+    const pad = 0.7;
+
+    const gridX: number[] = [];
+    for (let x = 0; x <= w; x++) gridX.push(pad + x);
+    const gridY: number[] = [];
+    for (let y = 0; y <= h; y++) gridY.push(pad + y);
+
+    const plantByUid = new Map(plants.map((p) => [p.uid, p]));
+    const seenPairs = new Set<string>();
+    const synergySegments: Array<{ x1: number; y1: number; x2: number; y2: number }> = [];
+    for (const link of this.planner.spatialLinks()) {
+      if (link.kind !== 'synergy' || link.fromUid === link.toUid) continue;
+      const key = [link.fromUid, link.toUid].sort().join(':');
+      if (seenPairs.has(key)) continue;
+      seenPairs.add(key);
+      const a = plantByUid.get(link.fromUid);
+      const b = plantByUid.get(link.toUid);
+      if (!a || !b) continue;
+      synergySegments.push({ x1: pad + a.x, y1: pad + a.y, x2: pad + b.x, y2: pad + b.y });
+    }
+
+    const points = plants
+      .map((p) => {
+        const spec = SPECIES_BY_ID[p.speciesId];
+        if (!spec) return null;
+        return {
+          uid: p.uid,
+          name: spec.name,
+          x: pad + p.x,
+          y: pad + p.y,
+          r: spec.radiusMeters,
+          color: spec.color,
+          layer: spec.layer,
+        };
+      })
+      .filter((pt): pt is NonNullable<typeof pt> => pt !== null)
+      // Draw larger canopies first so smaller herbs/groundcovers remain legible on top
+      .sort((a, b) => a.layer - b.layer);
+
+    return {
+      w,
+      h,
+      pad,
+      vbW: w + pad * 2,
+      vbH: h + pad * 2,
+      gridX,
+      gridY,
+      synergySegments,
+      points,
+    };
   });
 
   onSearchInput(event: Event): void {
