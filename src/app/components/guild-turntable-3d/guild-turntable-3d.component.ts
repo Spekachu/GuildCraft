@@ -208,20 +208,18 @@ const SEASON_MONTHS: Array<{ m: number | null; label: string }> = [
         </div>
       </div>
 
-      <!-- Live Mode & Placement Feedback Strip -->
+      <!-- Compact Single-Row Mode Strip (fixed height, zero layout shift) -->
       <div
-        class="px-3 sm:px-4 py-1.5 border-b text-xs font-medium flex flex-wrap items-center justify-between gap-2 transition-colors shrink-0"
+        class="px-3 sm:px-4 h-9 border-b text-xs font-medium flex flex-nowrap items-center justify-between gap-2 transition-colors shrink-0 overflow-hidden"
         [class]="
-          activeFeedback()?.status === 'great'
-            ? 'bg-[#e6f6ec] border-[#b7e2c7] text-[#14532d]'
-            : activeFeedback()?.status === 'warning'
-            ? 'bg-[#fdecec] border-[#f3c2c2] text-[#8a2323]'
-            : planner.activeBrushSpeciesId()
+          planner.activeBrushSpeciesId()
             ? 'bg-[#eef5ff] border-[#c4daf7] text-[#1d4273]'
+            : draggingUid()
+            ? 'bg-[#e6f2ff] border-[#bdd7f5] text-[#1d4273]'
             : 'bg-[#f4f7f4] border-[#e5ebe6] text-[#45594d]'
         "
       >
-        <div class="flex items-center gap-2 min-w-0">
+        <div class="flex items-center gap-2 min-w-0 flex-1 overflow-hidden">
           <span
             class="font-mono text-[10px] uppercase tracking-wider px-2 py-0.5 rounded font-semibold shrink-0"
             [class]="
@@ -245,10 +243,10 @@ const SEASON_MONTHS: Array<{ m: number | null; label: string }> = [
             }
           </span>
           <span class="truncate">
-            @if (activeFeedback(); as fb) {
-              {{ fb.headline }}
-            } @else if (planner.activeBrushSpeciesId()) {
-              Tap the soil disc to plant (auto-returns to Orbit after).
+            @if (planner.activeBrushSpeciesId()) {
+              Move over the bed to check placement, then click to plant.
+            } @else if (draggingUid()) {
+              Drag to reposition — release to drop.
             } @else if (panMode()) {
               Drag to pan across the bed (click 3/4 or Top to re-center).
             } @else if (planner.activeMonth()) {
@@ -272,7 +270,7 @@ const SEASON_MONTHS: Array<{ m: number | null; label: string }> = [
 
       <!-- 3D WebGL Viewport -->
       <div
-        class="relative w-full bg-[#f3efe4] select-none"
+        class="relative w-full bg-[#f3efe4] select-none overflow-hidden"
         [class]="isFullscreen() ? 'flex-1 min-h-0' : 'h-[52vh] min-h-[360px] max-h-[680px] lg:h-[600px] 2xl:h-[680px]'"
       >
         <div
@@ -288,6 +286,26 @@ const SEASON_MONTHS: Array<{ m: number | null; label: string }> = [
           (pointercancel)="onPointerUp($event)"
           (pointerleave)="onPointerLeave()"
         ></div>
+
+        <!-- Floating Placement Hint Pill directly above the mouse/touch cursor -->
+        @if (activeFeedback(); as fb) {
+          @if (cursorLocalPos(); as cur) {
+            <div
+              class="pointer-events-none absolute z-30 -translate-x-1/2 -translate-y-full px-3 py-1.5 rounded-xl border shadow-lg text-xs font-semibold max-w-[280px] sm:max-w-[340px] leading-snug backdrop-blur-md transition-colors"
+              [style.left.px]="cur.x"
+              [style.top.px]="cur.y"
+              [class]="
+                fb.status === 'great'
+                  ? 'bg-[#e6f7ec]/95 border-[#86d1a0] text-[#14532d]'
+                  : fb.status === 'warning'
+                  ? 'bg-[#fdecec]/95 border-[#eb9b9b] text-[#8a2323]'
+                  : 'bg-white/95 border-[#bfd4ee] text-[#1d4273]'
+              "
+            >
+              {{ fb.headline }}
+            </div>
+          }
+        }
 
         <!-- Score Badge -->
         <div class="pointer-events-none absolute top-2.5 right-2.5 flex items-center gap-1.5 text-[11px]">
@@ -490,6 +508,7 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
   readonly isFullscreen = signal(false);
   readonly draggingUid = signal<string | null>(null);
   readonly hoveringSelected = signal(false);
+  readonly cursorLocalPos = signal<{ x: number; y: number } | null>(null);
   private readonly hoverYardPos = signal<{ x: number; y: number } | null>(null);
 
   readonly selectedSpec = computed(() => {
@@ -727,6 +746,7 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
 
     const dragId = this.draggingUid();
     if (dragId) {
+      this.updateCursorLocalPos(event);
       const hit = this.raycastGround(event);
       if (hit) {
         this.planner.movePlant(dragId, hit.x, hit.y);
@@ -736,6 +756,7 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
 
     if (!this.planner.activeBrushSpeciesId()) {
       if (this.hoverYardPos() !== null) this.hoverYardPos.set(null);
+      if (this.cursorLocalPos() !== null) this.cursorLocalPos.set(null);
       const selUid = this.planner.selectedPlantUid();
       if (selUid) {
         const hitUid = this.raycastPlantTarget(event);
@@ -746,12 +767,24 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
       return;
     }
     if (this.hoveringSelected()) this.hoveringSelected.set(false);
+    this.updateCursorLocalPos(event);
     const hit = this.raycastGround(event);
     this.hoverYardPos.set(hit);
   }
 
+  private updateCursorLocalPos(event: PointerEvent): void {
+    const rect = this.viewportRef.nativeElement.getBoundingClientRect();
+    const rawX = event.clientX - rect.left;
+    const rawY = event.clientY - rect.top - 18;
+    // Clamp so tooltip never clips past left/right/top edges of the 3D viewport
+    const x = Math.max(150, Math.min(rect.width - 150, rawX));
+    const y = Math.max(46, Math.min(rect.height - 16, rawY));
+    this.cursorLocalPos.set({ x, y });
+  }
+
   onPointerLeave(): void {
     this.hoverYardPos.set(null);
+    this.cursorLocalPos.set(null);
     this.hoveringSelected.set(false);
   }
 
@@ -760,6 +793,7 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
 
     if (this.draggingUid()) {
       this.draggingUid.set(null);
+      this.cursorLocalPos.set(null);
       this.controls.enabled = true;
       return;
     }
@@ -776,6 +810,9 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
       if (hit) {
         this.planner.placePlant(brushId, hit.x, hit.y, event.shiftKey);
         this.hoverYardPos.set(null);
+        if (!event.shiftKey) {
+          this.cursorLocalPos.set(null);
+        }
       }
       return;
     }
