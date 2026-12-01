@@ -118,28 +118,32 @@ const SCALE = 80; // 80px per meter -> 10m x 8m = 800 x 640
             <pattern id="yardGrid" width="80" height="80" patternUnits="userSpaceOnUse">
               <path d="M 80 0 L 0 0 0 80" fill="none" stroke="rgba(40,68,50,0.12)" stroke-width="1" />
             </pattern>
-            <pattern id="pat_woodchips" width="48" height="48" patternUnits="userSpaceOnUse">
-              <rect x="4" y="6" width="11" height="4" rx="1.5" fill="#9c774c" opacity="0.22" transform="rotate(18 9 8)" />
-              <rect x="26" y="12" width="10" height="3.5" rx="1.5" fill="#7d5c3b" opacity="0.18" transform="rotate(-24 31 14)" />
-              <rect x="14" y="28" width="12" height="4" rx="1.5" fill="#b89364" opacity="0.22" transform="rotate(32 20 30)" />
-              <rect x="34" y="36" width="9" height="3.5" rx="1.5" fill="#8b6944" opacity="0.2" transform="rotate(-12 38 38)" />
+            <pattern id="pat_woodchips" width="28" height="28" patternUnits="userSpaceOnUse">
+              <rect x="2" y="3" width="6.5" height="2.4" rx="1" fill="#9c774c" opacity="0.26" transform="rotate(18 5 4)" />
+              <rect x="14" y="6" width="6" height="2.2" rx="1" fill="#7d5c3b" opacity="0.22" transform="rotate(-24 17 7)" />
+              <rect x="7" y="15" width="7" height="2.4" rx="1" fill="#b89364" opacity="0.26" transform="rotate(32 10 16)" />
+              <rect x="19" y="19" width="5.5" height="2.2" rx="1" fill="#8b6944" opacity="0.24" transform="rotate(-12 22 20)" />
+              <rect x="2" y="22" width="5.5" height="2" rx="1" fill="#a88459" opacity="0.22" transform="rotate(42 5 23)" />
             </pattern>
-            <pattern id="pat_meadow" width="44" height="44" patternUnits="userSpaceOnUse">
-              <path d="M 8 18 Q 10 12 12 18 M 10 18 Q 11 10 14 15" stroke="#5d8c4d" stroke-width="1" fill="none" opacity="0.25" />
-              <path d="M 30 34 Q 32 28 34 34 M 32 34 Q 33 26 36 31" stroke="#6c9a57" stroke-width="1" fill="none" opacity="0.24" />
-              <circle cx="28" cy="12" r="1.4" fill="#ffffff" opacity="0.55" />
+            <pattern id="pat_meadow" width="26" height="26" patternUnits="userSpaceOnUse">
+              <path d="M 4 10 Q 5.5 6 7 10 M 5.5 10 Q 6 5 8 8" stroke="#5d8c4d" stroke-width="0.9" fill="none" opacity="0.28" />
+              <path d="M 16 20 Q 17.5 16 19 20 M 17.5 20 Q 18 15 20 18" stroke="#6c9a57" stroke-width="0.9" fill="none" opacity="0.26" />
+              <path d="M 18 8 Q 19 5 20 8" stroke="#527d42" stroke-width="0.8" fill="none" opacity="0.24" />
+              <circle cx="13" cy="8" r="1.1" fill="#ffffff" opacity="0.6" />
             </pattern>
-            <pattern id="pat_humus" width="40" height="40" patternUnits="userSpaceOnUse">
-              <circle cx="8" cy="10" r="1.4" fill="#5c4330" opacity="0.24" />
-              <circle cx="24" cy="6" r="1.8" fill="#4f3929" opacity="0.2" />
-              <circle cx="32" cy="26" r="1.3" fill="#6b513a" opacity="0.22" />
-              <ellipse cx="14" cy="30" rx="5" ry="2" fill="#8c6239" opacity="0.18" transform="rotate(-20 14 30)" />
+            <pattern id="pat_humus" width="24" height="24" patternUnits="userSpaceOnUse">
+              <circle cx="4" cy="5" r="1.1" fill="#5c4330" opacity="0.28" />
+              <circle cx="14" cy="4" r="1.2" fill="#4f3929" opacity="0.24" />
+              <circle cx="20" cy="14" r="1.0" fill="#6b513a" opacity="0.26" />
+              <circle cx="9" cy="18" r="1.2" fill="#5c4330" opacity="0.22" />
+              <ellipse cx="16" cy="19" rx="3" ry="1.3" fill="#8c6239" opacity="0.22" transform="rotate(-20 16 19)" />
             </pattern>
-            <pattern id="pat_gravel" width="42" height="42" patternUnits="userSpaceOnUse">
-              <ellipse cx="10" cy="10" rx="3.5" ry="2.4" fill="#b39b78" opacity="0.26" />
-              <ellipse cx="28" cy="16" rx="2.8" ry="2" fill="#9c8666" opacity="0.22" />
-              <ellipse cx="16" cy="30" rx="3.2" ry="2.2" fill="#c7b08e" opacity="0.28" />
-              <ellipse cx="34" cy="34" rx="2.5" ry="1.8" fill="#a88f6e" opacity="0.22" />
+            <pattern id="pat_gravel" width="24" height="24" patternUnits="userSpaceOnUse">
+              <ellipse cx="5" cy="5" rx="2.1" ry="1.5" fill="#b39b78" opacity="0.30" />
+              <ellipse cx="15" cy="8" rx="1.8" ry="1.3" fill="#9c8666" opacity="0.26" />
+              <ellipse cx="8" cy="16" rx="2.0" ry="1.4" fill="#c7b08e" opacity="0.32" />
+              <ellipse cx="19" cy="19" rx="1.7" ry="1.2" fill="#a88f6e" opacity="0.28" />
+              <ellipse cx="3" cy="21" rx="1.5" ry="1.1" fill="#b89f7d" opacity="0.24" />
             </pattern>
             <linearGradient id="sunEdge" x1="0" y1="0" x2="0" y2="1">
               <stop offset="0%" stop-color="#f7c852" stop-opacity="0" />
