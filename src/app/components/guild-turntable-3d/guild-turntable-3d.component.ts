@@ -1441,7 +1441,7 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
         const dripRing = new THREE.Mesh(
           new THREE.RingGeometry(spec.radiusMeters * 0.78, spec.radiusMeters * 1.18, 56),
           new THREE.MeshBasicMaterial({
-            color: 0x2a9158,
+            color: 0x2b82c9,
             transparent: true,
             opacity: 0.16,
             side: THREE.DoubleSide,
@@ -1453,11 +1453,11 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
         this.dynamicGroup.add(dripRing);
 
         const dripOutline = new THREE.Mesh(
-          new THREE.RingGeometry(spec.radiusMeters - 0.02, spec.radiusMeters + 0.02, 56),
+          new THREE.RingGeometry(spec.radiusMeters - 0.022, spec.radiusMeters + 0.022, 56),
           new THREE.MeshBasicMaterial({
-            color: 0x1b7a46,
+            color: 0x1e6bb8,
             transparent: true,
-            opacity: 0.45,
+            opacity: 0.52,
             side: THREE.DoubleSide,
             depthWrite: false,
           })
@@ -1488,9 +1488,9 @@ export class GuildTurntable3dComponent implements AfterViewInit, OnDestroy {
         const shadeR = spec.radiusMeters * mScale;
         const shadeGeo = new THREE.CircleGeometry(shadeR * 0.95, 40);
         const shadeMat = new THREE.MeshBasicMaterial({
-          color: 0x3b5870,
+          color: 0x1f3347,
           transparent: true,
-          opacity: 0.16,
+          opacity: 0.3,
           depthWrite: false,
         });
         const shadeMesh = new THREE.Mesh(shadeGeo, shadeMat);

@@ -80,7 +80,7 @@ const FEATURED_PRESET_IDS = [
             >
               <span>⚙ Site</span>
               <span class="hidden md:inline font-mono text-[10px] opacity-75">
-                {{ soilMeta[planner.soilType()].label.split(' ')[1] ?? soilMeta[planner.soilType()].label }} · {{ planner.unit() }}
+                {{ soilMeta[planner.soilType()].label.split(' ')[1] || soilMeta[planner.soilType()].label }} · {{ planner.unit() }}
               </span>
             </button>
 
