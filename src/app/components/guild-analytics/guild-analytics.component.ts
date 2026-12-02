@@ -64,13 +64,13 @@ import {
       }
 
       <!-- Guild Balance Score & Ecological Functions -->
-      <div class="studio-panel p-5 space-y-4">
+      <div class="studio-panel p-4 space-y-3.5">
         <div class="flex items-center justify-between">
           <div>
             <p class="font-mono text-[10px] uppercase tracking-wider text-[#56695d] font-semibold">
               Guild Resilience
             </p>
-            <h2 class="font-display text-lg font-bold text-[#14261c]">Ecological Balance</h2>
+            <h2 class="font-display text-base font-bold text-[#14261c]">Ecological Balance</h2>
           </div>
           <div class="text-right">
             <span class="font-mono text-2xl font-bold text-[#1b6b43]">{{ planner.guildScore() }}</span>
@@ -112,56 +112,102 @@ import {
         </div>
       </div>
 
-      <!-- 12-Month Harvest Calendar -->
-      <div class="studio-panel p-5">
-        <div class="flex items-center justify-between mb-3">
-          <h2 class="font-display text-sm font-bold text-[#14261c]">12-Month Harvest Calendar</h2>
-          <span class="font-mono text-[10px] text-[#56695d]">Active crops / mo</span>
+      <!-- Interactive 12-Month Harvest Calendar -->
+      <div class="studio-panel p-4">
+        <div class="flex items-center justify-between mb-2.5">
+          <h2 class="font-display text-sm font-bold text-[#14261c]">12-Month Harvest</h2>
+          @if (planner.activeMonth()) {
+            <button
+              type="button"
+              (click)="planner.activeMonth.set(null)"
+              class="font-mono text-[10px] text-[#b37412] hover:underline font-semibold"
+            >
+              Show All Year ×
+            </button>
+          } @else {
+            <span class="font-mono text-[10px] text-[#56695d]">Click month to filter</span>
+          }
         </div>
 
-        <div class="grid grid-cols-12 gap-1.5 items-end h-24 pt-2">
+        <div class="grid grid-cols-12 gap-1 items-end h-24 pt-2">
           @for (count of planner.monthlyHarvest(); track $index) {
-            <div class="flex flex-col items-center gap-1 h-full justify-end">
+            @let monthNum = $index + 1;
+            @let isActive = planner.activeMonth() === monthNum;
+            <button
+              type="button"
+              (click)="toggleMonth(monthNum)"
+              class="group flex flex-col items-center gap-1 h-full justify-end rounded-md focus:outline-none"
+              [title]="count + ' harvestable species — click to highlight in 3D'"
+            >
               <div
                 class="w-full rounded-t-md transition-all duration-200"
                 [style.height.%]="barHeight(count)"
-                [class]="count > 0 ? 'bg-[#1b6b43]' : 'bg-[#e6ede7]'"
-                [title]="count + ' harvestable species'"
+                [class]="
+                  isActive
+                    ? 'bg-[#c98b1c] ring-2 ring-[#c98b1c]/30'
+                    : count > 0
+                    ? 'bg-[#1b6b43] group-hover:bg-[#238855]'
+                    : 'bg-[#e6ede7] group-hover:bg-[#d5dfd7]'
+                "
               ></div>
-              <span class="font-mono text-[10px] text-[#56695d]">{{ monthLabels[$index] }}</span>
-            </div>
+              <span
+                class="font-mono text-[10px] transition-colors"
+                [class]="isActive ? 'text-[#9e660c] font-bold' : 'text-[#56695d]'"
+              >
+                {{ monthLabels[$index] }}
+              </span>
+            </button>
           }
         </div>
       </div>
 
-      <!-- Live Synergies & Shade Warnings -->
-      <div class="studio-panel p-5 space-y-3">
-        <h2 class="font-display text-sm font-bold text-[#14261c]">
-          Spatial Feedback
-          <span class="font-mono text-xs font-normal text-[#56695d] ml-1">
-            ({{ planner.spatialLinks().length }})
-          </span>
-        </h2>
+      <!-- Live Synergies & Shade Warnings (click any item to focus its plant) -->
+      <div class="studio-panel p-4 space-y-2.5">
+        <div class="flex items-center justify-between">
+          <h2 class="font-display text-sm font-bold text-[#14261c]">
+            Spatial Feedback
+            <span class="font-mono text-xs font-normal text-[#56695d] ml-1">
+              ({{ planner.spatialLinks().length }})
+            </span>
+          </h2>
+          @if (warnings().length > 0) {
+            <span class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[#fceaea] text-[#8a2323] font-semibold">
+              {{ warnings().length }} note{{ warnings().length === 1 ? '' : 's' }}
+            </span>
+          }
+        </div>
 
         @if (warnings().length > 0) {
           <div class="space-y-1.5">
             @for (w of warnings(); track w.label) {
-              <div class="rounded-lg bg-[#fceaea] border border-[#efc4c4] px-3 py-2 text-xs text-[#8a2323]">
+              <button
+                type="button"
+                (click)="focusPlant(w.fromUid)"
+                class="w-full text-left rounded-lg bg-[#fceaea] hover:bg-[#f9dede] border border-[#efc4c4] px-3 py-1.5 text-xs text-[#8a2323] transition-colors"
+                title="Click to select this plant on the 3D bed"
+              >
                 ⚠ {{ w.label }}
-              </div>
+              </button>
             }
           </div>
         }
 
         @if (synergies().length === 0) {
           <p class="text-xs text-[#6a7d71] italic">
-            Place nitrogen fixers, comfrey, or aromatic herbs near canopy trees to activate guild synergies.
+            Place nitrogen fixers, comfrey, or aromatic herbs near crops &amp; trees to activate guild synergies.
           </p>
         } @else {
           <ul class="space-y-1.5 max-h-48 overflow-y-auto pr-1">
             @for (s of synergies(); track $index) {
-              <li class="rounded-lg bg-[#eef6f0] border border-[#d2e8d8] px-3 py-1.5 text-xs text-[#1a4d30]">
-                ✓ {{ s.label }}
+              <li>
+                <button
+                  type="button"
+                  (click)="focusPlant(s.fromUid)"
+                  class="w-full text-left rounded-lg bg-[#eef6f0] hover:bg-[#e1f1e6] border border-[#d2e8d8] px-3 py-1.5 text-xs text-[#1a4d30] transition-colors"
+                  title="Click to select this plant on the 3D bed"
+                >
+                  ✓ {{ s.label }}
+                </button>
               </li>
             }
           </ul>
@@ -192,6 +238,14 @@ export class GuildAnalyticsComponent {
   readonly warnings = computed(() =>
     this.planner.spatialLinks().filter((l) => l.kind === 'warning')
   );
+
+  toggleMonth(monthNum: number): void {
+    this.planner.activeMonth.set(this.planner.activeMonth() === monthNum ? null : monthNum);
+  }
+
+  focusPlant(uid: string): void {
+    this.planner.selectedPlantUid.set(uid);
+  }
 
   barHeight(count: number): number {
     if (count === 0) return 8;

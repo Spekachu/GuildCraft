@@ -90,6 +90,7 @@ const SEASON_MONTHS: Array<{ m: number | null; label: string }> = [
         </div>
 
         <div class="flex flex-wrap items-center gap-1">
+          <!-- History -->
           <button
             type="button"
             (click)="planner.undo()"
@@ -108,6 +109,10 @@ const SEASON_MONTHS: Array<{ m: number | null; label: string }> = [
           >
             ↷
           </button>
+
+          <span class="hidden sm:inline-block w-px h-4 bg-[#dce4de] mx-0.5"></span>
+
+          <!-- Camera -->
           <button
             type="button"
             (click)="panMode.set(!panMode())"
@@ -123,20 +128,9 @@ const SEASON_MONTHS: Array<{ m: number | null; label: string }> = [
           </button>
           <button
             type="button"
-            (click)="autoRotate.set(!autoRotate())"
-            class="px-2 py-1 rounded-lg font-medium border transition-colors text-[11px]"
-            [class]="
-              autoRotate()
-                ? 'bg-[#e3f1ea] text-[#145334] border-[#a9d4be]'
-                : 'bg-white text-[#56695d] border-[#dce4de]'
-            "
-          >
-            ⟳ Spin
-          </button>
-          <button
-            type="button"
             (click)="snapCamera('diorama')"
             class="px-2 py-1 rounded-lg font-medium border bg-white text-[#56695d] border-[#dce4de] hover:bg-[#f4f7f5] transition-colors text-[11px]"
+            title="Reset to 3/4 diorama view"
           >
             3/4
           </button>
@@ -144,9 +138,27 @@ const SEASON_MONTHS: Array<{ m: number | null; label: string }> = [
             type="button"
             (click)="snapCamera('top')"
             class="px-2 py-1 rounded-lg font-medium border bg-white text-[#56695d] border-[#dce4de] hover:bg-[#f4f7f5] transition-colors text-[11px]"
+            title="Top-down view"
           >
             Top
           </button>
+          <button
+            type="button"
+            (click)="autoRotate.set(!autoRotate())"
+            class="px-2 py-1 rounded-lg font-medium border transition-colors text-[11px]"
+            [class]="
+              autoRotate()
+                ? 'bg-[#e3f1ea] text-[#145334] border-[#a9d4be]'
+                : 'bg-white text-[#56695d] border-[#dce4de] hover:bg-[#f4f7f5]'
+            "
+            title="Gently spin the turntable"
+          >
+            ⟳ Spin
+          </button>
+
+          <span class="hidden sm:inline-block w-px h-4 bg-[#dce4de] mx-0.5"></span>
+
+          <!-- Overlays -->
           <button
             type="button"
             (click)="planner.showShade.set(!planner.showShade())"
@@ -154,7 +166,7 @@ const SEASON_MONTHS: Array<{ m: number | null; label: string }> = [
             [class]="
               planner.showShade()
                 ? 'bg-[#e3f1ea] text-[#145334] border-[#a9d4be]'
-                : 'bg-white text-[#56695d] border-[#dce4de]'
+                : 'bg-white text-[#56695d] border-[#dce4de] hover:bg-[#f4f7f5]'
             "
           >
             Shade
@@ -166,7 +178,7 @@ const SEASON_MONTHS: Array<{ m: number | null; label: string }> = [
             [class]="
               planner.showSynergies()
                 ? 'bg-[#e3f1ea] text-[#145334] border-[#a9d4be]'
-                : 'bg-white text-[#56695d] border-[#dce4de]'
+                : 'bg-white text-[#56695d] border-[#dce4de] hover:bg-[#f4f7f5]'
             "
           >
             Links
@@ -178,38 +190,15 @@ const SEASON_MONTHS: Array<{ m: number | null; label: string }> = [
             [class]="
               planner.showLabels()
                 ? 'bg-[#e3f1ea] text-[#145334] border-[#a9d4be]'
-                : 'bg-white text-[#56695d] border-[#dce4de]'
+                : 'bg-white text-[#56695d] border-[#dce4de] hover:bg-[#f4f7f5]'
             "
-            title="Show or hide plant name labels (selected plant always shows its label)"
+            title="Show or hide plant name labels (hovering or selecting any plant still shows its label)"
           >
             Labels
           </button>
-          <button
-            type="button"
-            (click)="planner.showPath.set(!planner.showPath())"
-            class="px-2 py-1 rounded-lg font-medium border transition-colors text-[11px]"
-            [class]="
-              planner.showPath()
-                ? 'bg-[#e3f1ea] text-[#145334] border-[#a9d4be]'
-                : 'bg-white text-[#56695d] border-[#dce4de]'
-            "
-            title="Show a stepping-stone harvest access path"
-          >
-            Path
-          </button>
-          <button
-            type="button"
-            (click)="planner.showNorthWall.set(!planner.showNorthWall())"
-            class="px-2 py-1 rounded-lg font-medium border transition-colors text-[11px]"
-            [class]="
-              planner.showNorthWall()
-                ? 'bg-[#e3f1ea] text-[#145334] border-[#a9d4be]'
-                : 'bg-white text-[#56695d] border-[#dce4de]'
-            "
-            title="Show a timber windbreak fence/wall along the North edge"
-          >
-            Wall
-          </button>
+
+          <span class="hidden sm:inline-block w-px h-4 bg-[#dce4de] mx-0.5"></span>
+
           <button
             type="button"
             (click)="toggleFullscreen()"
@@ -482,12 +471,14 @@ const SEASON_MONTHS: Array<{ m: number | null; label: string }> = [
           </div>
         }
 
-        <!-- Score Badge -->
-        <div class="pointer-events-none absolute top-2.5 right-2.5 flex items-center gap-1.5 text-[11px]">
-          <span class="px-2.5 py-1 rounded-full bg-white/90 backdrop-blur-sm border border-[#dce4de] text-[#1b6b43] font-mono font-bold shadow-sm">
-            Score {{ planner.guildScore() }}/100
-          </span>
-        </div>
+        <!-- Score Badge (shown in fullscreen where right sidebar is hidden) -->
+        @if (isFullscreen()) {
+          <div class="pointer-events-none absolute top-2.5 right-2.5 flex items-center gap-1.5 text-[11px]">
+            <span class="px-2.5 py-1 rounded-full bg-white/90 backdrop-blur-sm border border-[#dce4de] text-[#1b6b43] font-mono font-bold shadow-sm">
+              Score {{ planner.guildScore() }}/100
+            </span>
+          </div>
+        }
 
         <!-- Floating Selected Plant Quick-Action Pill -->
         @if (selectedSpec(); as sel) {
@@ -536,101 +527,135 @@ const SEASON_MONTHS: Array<{ m: number | null; label: string }> = [
         }
       </div>
 
-      <!-- Plot Shape, Ground Surface & Season Harvest Scrubber Bar -->
-      <div class="px-3 py-2 border-t border-[#e5ebe6] bg-[#f8faf8] flex flex-wrap items-center justify-between gap-2 shrink-0">
-        <!-- Plot Shape Switcher -->
-        <div class="flex items-center gap-1 overflow-x-auto">
-          <span class="font-mono text-[10px] uppercase tracking-wider text-[#56695d] font-semibold shrink-0">
-            Shape:
-          </span>
-          @for (sh of plotShapes; track sh) {
-            @let active = planner.plotShape() === sh;
-            <button
-              type="button"
-              (click)="planner.setPlotShape(sh)"
-              [title]="plotShapeMeta[sh].note"
-              class="px-2 py-0.5 rounded-full text-[11px] font-medium transition-colors shrink-0"
-              [class]="
-                active
-                  ? 'bg-[#1b6b43] text-white font-semibold shadow-sm'
-                  : 'bg-white text-[#4c5f53] border border-[#dce4de] hover:bg-[#eef4f0]'
-              "
-            >
-              {{ plotShapeMeta[sh].label }}
-            </button>
-          }
-        </div>
-
-        <!-- Ground Mulch / Soil Texture Switcher -->
-        <div class="flex items-center gap-1 overflow-x-auto">
-          <span class="font-mono text-[10px] uppercase tracking-wider text-[#56695d] font-semibold shrink-0">
-            Ground:
-          </span>
-          @for (g of groundStyles; track g) {
-            @let active = planner.groundStyle() === g;
-            <button
-              type="button"
-              (click)="planner.groundStyle.set(g)"
-              [title]="groundMeta[g].note"
-              class="px-2 py-0.5 rounded-full text-[11px] font-medium transition-colors shrink-0 flex items-center gap-1"
-              [class]="
-                active
-                  ? 'bg-[#14261c] text-white font-semibold shadow-sm'
-                  : 'bg-white text-[#4c5f53] border border-[#dce4de] hover:bg-[#eef4f0]'
-              "
-            >
-              <span
-                class="w-2 h-2 rounded-full border border-black/15 shrink-0"
-                [style.backgroundColor]="groundMeta[g].dotHex"
-              ></span>
-              <span>{{ groundMeta[g].label }}</span>
-            </button>
-          }
-        </div>
-
-        <!-- Growth / Maturity Time Slider -->
-        <div class="flex items-center gap-1 overflow-x-auto">
-          <span class="font-mono text-[10px] uppercase tracking-wider text-[#56695d] font-semibold shrink-0">
-            Growth:
-          </span>
-          @for (yr of maturityYears; track yr.value) {
-            @let active = planner.maturityYear() === yr.value;
-            <button
-              type="button"
-              (click)="planner.maturityYear.set(yr.value)"
-              class="px-2 py-0.5 rounded-full text-[11px] font-medium transition-colors shrink-0"
-              [class]="
-                active
-                  ? 'bg-[#2c5e3f] text-white font-semibold shadow-sm'
-                  : 'bg-white text-[#4c5f53] border border-[#dce4de] hover:bg-[#eef4f0]'
-              "
-            >
-              {{ yr.label }}
-            </button>
-          }
-        </div>
-
-        <!-- Harvest Month Scrubber -->
-        <div class="flex items-center gap-1 overflow-x-auto">
-          <span class="font-mono text-[10px] uppercase tracking-wider text-[#56695d] font-semibold shrink-0">
-            Harvest:
-          </span>
-          <div class="flex items-center gap-1">
-            @for (item of seasonMonths; track item.label) {
-              @let active = planner.activeMonth() === item.m;
+      <!-- Structured 2-Row Stage Controls: (1) Bed & Props, (2) Growth & Harvest -->
+      <div class="border-t border-[#e5ebe6] bg-[#f8faf8] divide-y divide-[#e8efe9] shrink-0">
+        <!-- Row 1: Bed Shape, Ground Surface & Props -->
+        <div class="px-3 py-1.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
+          <div class="flex items-center gap-1 overflow-x-auto">
+            <span class="font-mono text-[10px] uppercase tracking-wider text-[#56695d] font-semibold shrink-0">
+              Bed:
+            </span>
+            @for (sh of plotShapes; track sh) {
+              @let active = planner.plotShape() === sh;
               <button
                 type="button"
-                (click)="planner.activeMonth.set(item.m)"
+                (click)="planner.setPlotShape(sh)"
+                [title]="plotShapeMeta[sh].note"
                 class="px-2 py-0.5 rounded-full text-[11px] font-medium transition-colors shrink-0"
                 [class]="
                   active
-                    ? 'bg-[#c98b1c] text-white font-semibold shadow-sm'
+                    ? 'bg-[#1b6b43] text-white font-semibold shadow-sm'
                     : 'bg-white text-[#4c5f53] border border-[#dce4de] hover:bg-[#eef4f0]'
                 "
               >
-                {{ item.label }}
+                {{ plotShapeMeta[sh].label }}
               </button>
             }
+          </div>
+
+          <div class="flex items-center gap-1 overflow-x-auto">
+            <span class="font-mono text-[10px] uppercase tracking-wider text-[#56695d] font-semibold shrink-0">
+              Ground:
+            </span>
+            @for (g of groundStyles; track g) {
+              @let active = planner.groundStyle() === g;
+              <button
+                type="button"
+                (click)="planner.groundStyle.set(g)"
+                [title]="groundMeta[g].note"
+                class="px-2 py-0.5 rounded-full text-[11px] font-medium transition-colors shrink-0 flex items-center gap-1"
+                [class]="
+                  active
+                    ? 'bg-[#14261c] text-white font-semibold shadow-sm'
+                    : 'bg-white text-[#4c5f53] border border-[#dce4de] hover:bg-[#eef4f0]'
+                "
+              >
+                <span
+                  class="w-2 h-2 rounded-full border border-black/15 shrink-0"
+                  [style.backgroundColor]="groundMeta[g].dotHex"
+                ></span>
+                <span>{{ groundMeta[g].label }}</span>
+              </button>
+            }
+          </div>
+
+          <div class="flex items-center gap-1">
+            <span class="font-mono text-[10px] uppercase tracking-wider text-[#56695d] font-semibold shrink-0">
+              Props:
+            </span>
+            <button
+              type="button"
+              (click)="planner.showPath.set(!planner.showPath())"
+              class="px-2 py-0.5 rounded-full text-[11px] font-medium border transition-colors"
+              [class]="
+                planner.showPath()
+                  ? 'bg-[#e3f1ea] text-[#145334] border-[#a9d4be] font-semibold'
+                  : 'bg-white text-[#4c5f53] border-[#dce4de] hover:bg-[#eef4f0]'
+              "
+              title="Toggle stepping-stone harvest access path"
+            >
+              Path
+            </button>
+            <button
+              type="button"
+              (click)="planner.showNorthWall.set(!planner.showNorthWall())"
+              class="px-2 py-0.5 rounded-full text-[11px] font-medium border transition-colors"
+              [class]="
+                planner.showNorthWall()
+                  ? 'bg-[#e3f1ea] text-[#145334] border-[#a9d4be] font-semibold'
+                  : 'bg-white text-[#4c5f53] border-[#dce4de] hover:bg-[#eef4f0]'
+              "
+              title="Toggle North timber windbreak fence"
+            >
+              Wall
+            </button>
+          </div>
+        </div>
+
+        <!-- Row 2: Growth Maturity & Harvest Season Scrubber -->
+        <div class="px-3 py-1.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
+          <div class="flex items-center gap-1 overflow-x-auto">
+            <span class="font-mono text-[10px] uppercase tracking-wider text-[#56695d] font-semibold shrink-0">
+              Growth:
+            </span>
+            @for (yr of maturityYears; track yr.value) {
+              @let active = planner.maturityYear() === yr.value;
+              <button
+                type="button"
+                (click)="planner.maturityYear.set(yr.value)"
+                class="px-2 py-0.5 rounded-full text-[11px] font-medium transition-colors shrink-0"
+                [class]="
+                  active
+                    ? 'bg-[#2c5e3f] text-white font-semibold shadow-sm'
+                    : 'bg-white text-[#4c5f53] border border-[#dce4de] hover:bg-[#eef4f0]'
+                "
+              >
+                {{ yr.label }}
+              </button>
+            }
+          </div>
+
+          <div class="flex items-center gap-1 overflow-x-auto">
+            <span class="font-mono text-[10px] uppercase tracking-wider text-[#56695d] font-semibold shrink-0">
+              Harvest:
+            </span>
+            <div class="flex items-center gap-1">
+              @for (item of seasonMonths; track item.label) {
+                @let active = planner.activeMonth() === item.m;
+                <button
+                  type="button"
+                  (click)="planner.activeMonth.set(item.m)"
+                  class="px-2 py-0.5 rounded-full text-[11px] font-medium transition-colors shrink-0"
+                  [class]="
+                    active
+                      ? 'bg-[#c98b1c] text-white font-semibold shadow-sm'
+                      : 'bg-white text-[#4c5f53] border border-[#dce4de] hover:bg-[#eef4f0]'
+                  "
+                >
+                  {{ item.label }}
+                </button>
+              }
+            </div>
           </div>
         </div>
       </div>

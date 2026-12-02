@@ -11,23 +11,32 @@ import {
   LAYER_META,
   PresetCategory,
   SOIL_META,
-  SPECIES_BY_ID,
   SoilType,
 } from './data/guild-species';
 import { GuildTurntable3dComponent } from './components/guild-turntable-3d/guild-turntable-3d.component';
 import { GuildAnalyticsComponent } from './components/guild-analytics/guild-analytics.component';
+import { PlantingPlanModalComponent } from './components/planting-plan-modal/planting-plan-modal.component';
+
+const FEATURED_PRESET_IDS = [
+  'apple_guild',
+  'three_sisters_guild',
+  'backyard_berry_patch',
+  'everyday_kitchen_veggies',
+  'mediterranean_fig',
+  'twin_orchard_bridge',
+];
 
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [CommonModule, GuildTurntable3dComponent, GuildAnalyticsComponent],
+  imports: [CommonModule, GuildTurntable3dComponent, GuildAnalyticsComponent, PlantingPlanModalComponent],
   template: `
     <div class="min-h-screen flex flex-col print:min-h-0 print:block">
       <!-- Sleek Studio Header -->
       <header class="bg-white/92 backdrop-blur-md border-b border-[#dce4de] sticky top-0 z-30 print:hidden">
-        <div class="max-w-[2200px] mx-auto px-3.5 sm:px-6 lg:px-8 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
+        <div class="max-w-[2200px] mx-auto px-3.5 sm:px-6 lg:px-8 py-2.5 flex items-center justify-between gap-2.5">
           <!-- Brand -->
-          <div>
+          <div class="min-w-0">
             <p class="hidden sm:block font-mono text-[9px] uppercase tracking-[0.2em] text-[#1b6b43] font-semibold leading-none">
               Permaculture Guild Studio
             </p>
@@ -36,11 +45,11 @@ import { GuildAnalyticsComponent } from './components/guild-analytics/guild-anal
             </h1>
           </div>
 
-          <!-- Right Controls: Guild Library, Planting Plan, Soil, Climate, Units, Share -->
-          <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+          <!-- Streamlined Primary Actions -->
+          <div class="relative flex items-center gap-1.5 sm:gap-2">
             <button
               type="button"
-              (click)="showLibrary.set(true)"
+              (click)="showLibrary.set(true); showSiteMenu.set(false)"
               class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-[#1b6b43] text-white hover:bg-[#155736] shadow-sm transition-colors flex items-center gap-1.5"
             >
               <span>Guild Library</span>
@@ -51,55 +60,29 @@ import { GuildAnalyticsComponent } from './components/guild-analytics/guild-anal
 
             <button
               type="button"
-              (click)="showPlantingPlan.set(true)"
+              (click)="showPlantingPlan.set(true); showSiteMenu.set(false)"
               class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-[#f5efe2] text-[#2f2618] border border-[#dfd2b9] hover:bg-[#ece3cf] transition-colors"
-              title="Open printable nursery shopping list, planting guide & custom bed size"
+              title="Printable blueprint, nursery shopping list & custom bed size"
             >
-              Nursery List
+              Print / Plan
             </button>
 
-            <select
-              aria-label="Soil type"
-              [value]="planner.soilType()"
-              (change)="onSoilChange($event)"
-              class="px-2.5 py-1.5 rounded-xl text-xs font-medium bg-[#f4f7f5] border border-[#d6e0d9] text-[#14261c] focus:outline-none focus:border-[#1b6b43]"
-              title="Your site's soil type (checks plant drainage & pH compatibility)"
+            <button
+              type="button"
+              (click)="showSiteMenu.set(!showSiteMenu())"
+              class="px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors flex items-center gap-1.5"
+              [class]="
+                showSiteMenu()
+                  ? 'bg-[#14261c] text-white border-[#14261c]'
+                  : 'bg-[#f4f7f5] text-[#14261c] border-[#d6e0d9] hover:bg-white'
+              "
+              title="Configure soil type, climate zone, units, or clear bed"
             >
-              @for (s of soilTypes; track s) {
-                <option [value]="s">{{ soilMeta[s].label }}</option>
-              }
-            </select>
-
-            <select
-              aria-label="Climate zone"
-              [value]="planner.climate()"
-              (change)="onClimateChange($event)"
-              class="px-2.5 py-1.5 rounded-xl text-xs font-medium bg-[#f4f7f5] border border-[#d6e0d9] text-[#14261c] focus:outline-none focus:border-[#1b6b43]"
-            >
-              @for (z of climateZones; track z) {
-                <option [value]="z">{{ climateMeta[z].label }} ({{ climateMeta[z].zone }})</option>
-              }
-            </select>
-
-            <!-- Metric / Imperial Units Toggle -->
-            <div class="inline-flex rounded-xl bg-[#f1f5f2] p-0.5 border border-[#d6e0d9]">
-              <button
-                type="button"
-                (click)="planner.unit.set('m')"
-                class="px-2 py-1 rounded-lg text-[11px] font-mono font-semibold transition-colors"
-                [class]="planner.unit() === 'm' ? 'bg-[#14261c] text-white' : 'text-[#4c5f53]'"
-              >
-                m
-              </button>
-              <button
-                type="button"
-                (click)="planner.unit.set('ft')"
-                class="px-2 py-1 rounded-lg text-[11px] font-mono font-semibold transition-colors"
-                [class]="planner.unit() === 'ft' ? 'bg-[#14261c] text-white' : 'text-[#4c5f53]'"
-              >
-                ft
-              </button>
-            </div>
+              <span>⚙ Site</span>
+              <span class="hidden md:inline font-mono text-[10px] opacity-75">
+                {{ soilMeta[planner.soilType()].label.split(' ')[1] ?? soilMeta[planner.soilType()].label }} · {{ planner.unit() }}
+              </span>
+            </button>
 
             <button
               type="button"
@@ -107,28 +90,125 @@ import { GuildAnalyticsComponent } from './components/guild-analytics/guild-anal
               class="px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-semibold bg-[#f4f7f5] text-[#14261c] border border-[#d6e0d9] hover:bg-white transition-colors"
               title="Copy a shareable link to this guild layout"
             >
-              {{ shared() ? '✓ Link Copied' : 'Share' }}
+              {{ shared() ? '✓ Copied' : 'Share' }}
             </button>
 
-            <button
-              type="button"
-              (click)="planner.loadPreset('blank')"
-              class="hidden sm:inline-flex px-2.5 py-1.5 rounded-xl text-xs font-medium bg-[#fdf3f3] text-[#7f2b2b] border border-[#f0d0d0] hover:bg-[#fbe7e7] transition-colors"
-            >
-              Clear
-            </button>
+            <!-- Clean Site Settings Popover (Climate, Soil, Units, Clear) -->
+            @if (showSiteMenu()) {
+              <div
+                class="fixed inset-0 z-40"
+                (click)="showSiteMenu.set(false)"
+              ></div>
+              <div
+                class="absolute right-0 top-full mt-2 z-50 w-[min(20rem,calc(100vw-1.5rem))] studio-panel p-4 space-y-3.5 shadow-xl"
+                (click)="$event.stopPropagation()"
+              >
+                <div class="flex items-center justify-between">
+                  <span class="font-mono text-[10px] uppercase tracking-wider text-[#1b6b43] font-bold">
+                    Site Conditions
+                  </span>
+                  <button
+                    type="button"
+                    (click)="showSiteMenu.set(false)"
+                    class="text-xs text-[#56695d] hover:text-[#14261c] px-1"
+                  >
+                    ✕
+                  </button>
+                </div>
+
+                <!-- Climate Zone -->
+                <div class="space-y-1">
+                  <span class="text-[11px] font-semibold text-[#233a2c]">Climate Zone</span>
+                  <div class="grid grid-cols-1 gap-1">
+                    @for (z of climateZones; track z) {
+                      <button
+                        type="button"
+                        (click)="planner.climate.set(z)"
+                        class="text-left px-2.5 py-1.5 rounded-lg border text-xs flex items-center justify-between transition-colors"
+                        [class]="
+                          planner.climate() === z
+                            ? 'bg-[#eaf5ee] border-[#1b6b43] text-[#14472c] font-semibold'
+                            : 'bg-[#f8faf8] border-[#e2ebe4] text-[#3c5446] hover:bg-white'
+                        "
+                      >
+                        <span>{{ climateMeta[z].label }}</span>
+                        <span class="font-mono text-[10px] opacity-75">{{ climateMeta[z].zone }}</span>
+                      </button>
+                    }
+                  </div>
+                </div>
+
+                <!-- Soil Type -->
+                <div class="space-y-1">
+                  <span class="text-[11px] font-semibold text-[#233a2c]">Soil Type</span>
+                  <div class="grid grid-cols-2 gap-1">
+                    @for (s of soilTypes; track s) {
+                      <button
+                        type="button"
+                        (click)="planner.soilType.set(s)"
+                        [title]="soilMeta[s].note"
+                        class="text-left px-2.5 py-1.5 rounded-lg border text-[11px] transition-colors"
+                        [class]="
+                          planner.soilType() === s
+                            ? 'bg-[#eaf5ee] border-[#1b6b43] text-[#14472c] font-semibold'
+                            : 'bg-[#f8faf8] border-[#e2ebe4] text-[#3c5446] hover:bg-white'
+                        "
+                      >
+                        {{ soilMeta[s].label }}
+                      </button>
+                    }
+                  </div>
+                  <p class="text-[10.5px] text-[#56695d] leading-snug pt-0.5">
+                    {{ soilMeta[planner.soilType()].note }}
+                  </p>
+                </div>
+
+                <!-- Units & Clear Bed -->
+                <div class="pt-2 border-t border-[#e5ede7] flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-2">
+                    <span class="text-[11px] font-semibold text-[#233a2c]">Units</span>
+                    <div class="inline-flex rounded-lg bg-[#f1f5f2] p-0.5 border border-[#d6e0d9]">
+                      <button
+                        type="button"
+                        (click)="planner.unit.set('m')"
+                        class="px-2 py-0.5 rounded-md text-[11px] font-mono font-semibold transition-colors"
+                        [class]="planner.unit() === 'm' ? 'bg-[#14261c] text-white' : 'text-[#4c5f53]'"
+                      >
+                        m
+                      </button>
+                      <button
+                        type="button"
+                        (click)="planner.unit.set('ft')"
+                        class="px-2 py-0.5 rounded-md text-[11px] font-mono font-semibold transition-colors"
+                        [class]="planner.unit() === 'ft' ? 'bg-[#14261c] text-white' : 'text-[#4c5f53]'"
+                      >
+                        ft
+                      </button>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    (click)="planner.loadPreset('blank'); showSiteMenu.set(false)"
+                    class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-[#fdf3f3] text-[#8a2323] border border-[#f0d0d0] hover:bg-[#fbe5e5] transition-colors"
+                  >
+                    Clear Bed
+                  </button>
+                </div>
+              </div>
+            }
           </div>
         </div>
       </header>
 
-      <!-- Responsive Studio Workspace (Stage-First on Mobile, Fluid Wide 3-Column on Desktop) -->
+      <!-- Responsive Studio Workspace (1-Col Mobile, 2-Col Mid-Size, 3-Col Wide Desktop) -->
       <main class="flex-1 max-w-[2200px] w-full mx-auto px-3 sm:px-6 lg:px-8 py-3.5 sm:py-5 print:hidden">
-        <!-- Quick Horizontal Guild Preset Ribbon -->
+        <!-- Curated Quick-Start Ribbon (6 diverse starter guilds + Library button) -->
         <div class="mb-3.5 flex items-center gap-2 overflow-x-auto pb-1">
           <span class="font-mono text-[10px] uppercase tracking-wider text-[#56695d] font-semibold shrink-0">
-            Quick Spin:
+            Featured:
           </span>
-          @for (p of presets; track p.id) {
+          @for (p of featuredPresets; track p.id) {
             @let active = planner.activePresetId() === p.id;
             <button
               type="button"
@@ -143,6 +223,13 @@ import { GuildAnalyticsComponent } from './components/guild-analytics/guild-anal
               {{ p.name }}
             </button>
           }
+          <button
+            type="button"
+            (click)="showLibrary.set(true)"
+            class="shrink-0 px-2.5 py-1 rounded-full text-xs font-semibold text-[#1b6b43] bg-[#edf6f0] border border-[#c6e2cf] hover:bg-[#dff0e5] transition-colors"
+          >
+            All {{ presets.length }} Guilds →
+          </button>
         </div>
 
         <div
@@ -648,289 +735,9 @@ import { GuildAnalyticsComponent } from './components/guild-analytics/guild-anal
         </div>
       }
 
-      <!-- Printable Nursery Shopping List, Planting Guide & Custom Bed Size Modal -->
+      <!-- Printable Nursery Shopping List, Top-Down Blueprint & Custom Bed Size Modal -->
       @if (showPlantingPlan()) {
-        <div
-          class="fixed inset-0 z-[96] bg-[#14261c]/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6 print:static print:inset-auto print:block print:bg-white print:backdrop-blur-none print:p-0"
-          (click)="showPlantingPlan.set(false)"
-        >
-          <div
-            class="studio-panel max-w-3xl w-full max-h-[90vh] flex flex-col overflow-hidden print:block print:max-w-none print:max-h-none print:overflow-visible print:shadow-none print:border-0"
-            (click)="$event.stopPropagation()"
-          >
-            <div class="px-5 py-4 border-b border-[#dce4de] bg-[#f8faf8] flex flex-wrap items-center justify-between gap-3 print:bg-white print:px-0 print:pt-0">
-              <div>
-                <p class="font-mono text-[10px] uppercase tracking-wider text-[#1b6b43] font-semibold">
-                  Homestead Planting Sheet · {{ planner.formatBedDimensions() }} · {{ soilMeta[planner.soilType()].label }}
-                </p>
-                <h2 class="font-display text-lg sm:text-xl font-extrabold text-[#14261c]">
-                  {{ planner.activePreset()?.name ?? 'Custom Permaculture Guild' }}
-                </h2>
-              </div>
-              <div class="flex items-center gap-2 print:hidden">
-                <button
-                  type="button"
-                  (click)="printPlan()"
-                  class="px-3.5 py-1.5 rounded-xl bg-[#1b6b43] text-white hover:bg-[#155736] text-xs font-semibold shadow-sm"
-                >
-                  Print / Save PDF
-                </button>
-                <button
-                  type="button"
-                  (click)="showPlantingPlan.set(false)"
-                  class="px-3 py-1.5 rounded-xl bg-[#eaf0ec] hover:bg-[#dce6df] text-xs font-semibold text-[#14261c]"
-                >
-                  Close
-                </button>
-              </div>
-            </div>
-
-            <div class="p-5 overflow-y-auto space-y-5 print:overflow-visible print:px-0 print:py-4">
-              <!-- Custom Bed Dimensions Tool (hidden when printing) -->
-              <div class="rounded-xl bg-[#f7faf7] border border-[#dce6de] p-3.5 flex flex-wrap items-center justify-between gap-3 print:hidden">
-                <div>
-                  <p class="font-semibold text-xs text-[#14261c]">Custom Bed Dimensions (meters)</p>
-                  <p class="text-[11px] text-[#56695d]">
-                    Resize the 3D bed to match your actual yard (5–20 m wide × 4–14 m deep).
-                  </p>
-                </div>
-                <div class="flex items-center gap-2 text-xs">
-                  <label class="flex items-center gap-1 font-mono text-[11px]">
-                    W
-                    <input
-                      #customW
-                      type="number"
-                      min="5"
-                      max="20"
-                      [value]="planner.yardWidth"
-                      class="w-14 px-2 py-1 rounded-lg border border-[#cfdcd3] bg-white text-center"
-                    />
-                  </label>
-                  <span class="text-[#56695d]">×</span>
-                  <label class="flex items-center gap-1 font-mono text-[11px]">
-                    D
-                    <input
-                      #customH
-                      type="number"
-                      min="4"
-                      max="14"
-                      [value]="planner.yardHeight"
-                      class="w-14 px-2 py-1 rounded-lg border border-[#cfdcd3] bg-white text-center"
-                    />
-                  </label>
-                  <button
-                    type="button"
-                    (click)="applyCustomSize(customW.value, customH.value)"
-                    class="px-3 py-1 rounded-lg bg-[#14261c] text-white font-semibold hover:bg-[#1f3b2b]"
-                  >
-                    Apply
-                  </button>
-                </div>
-              </div>
-
-              <!-- Scaled Top-Down Printable Garden Layout Map (Vector SVG) -->
-              @if (printLayoutData(); as map) {
-                <div class="space-y-2 print:break-inside-avoid">
-                  <div class="flex items-center justify-between">
-                    <h3 class="font-display font-bold text-sm text-[#14261c]">
-                      Top-Down Planting Blueprint
-                    </h3>
-                    <span class="font-mono text-[10px] text-[#56695d]">
-                      N ↑ Shade · S ↓ Sun · Grid = 1 m
-                    </span>
-                  </div>
-                  <div class="rounded-xl border border-[#dce4de] bg-[#faf9f4] p-2.5 flex justify-center">
-                    <svg
-                      [attr.viewBox]="'0 0 ' + map.vbW + ' ' + map.vbH"
-                      class="w-full max-h-[280px] print:max-h-[300px] h-auto"
-                      role="img"
-                      aria-label="Top-down planting blueprint"
-                    >
-                      <!-- Subtle 1m Grid -->
-                      @for (gx of map.gridX; track gx) {
-                        <line
-                          [attr.x1]="gx"
-                          [attr.y1]="map.pad"
-                          [attr.x2]="gx"
-                          [attr.y2]="map.vbH - map.pad"
-                          stroke="#e2e6dc"
-                          stroke-width="0.03"
-                        />
-                      }
-                      @for (gy of map.gridY; track gy) {
-                        <line
-                          [attr.x1]="map.pad"
-                          [attr.y1]="gy"
-                          [attr.x2]="map.vbW - map.pad"
-                          [attr.y2]="gy"
-                          stroke="#e2e6dc"
-                          stroke-width="0.03"
-                        />
-                      }
-
-                      <!-- Bed Outline -->
-                      @if (planner.plotShape() === 'circle') {
-                        <ellipse
-                          [attr.cx]="map.pad + map.w / 2"
-                          [attr.cy]="map.pad + map.h / 2"
-                          [attr.rx]="map.w / 2"
-                          [attr.ry]="map.h / 2"
-                          fill="#f3efe3"
-                          fill-opacity="0.55"
-                          stroke="#8da694"
-                          stroke-width="0.06"
-                        />
-                      } @else {
-                        <rect
-                          [attr.x]="map.pad"
-                          [attr.y]="map.pad"
-                          [attr.width]="map.w"
-                          [attr.height]="map.h"
-                          rx="0.2"
-                          fill="#f3efe3"
-                          fill-opacity="0.55"
-                          stroke="#8da694"
-                          stroke-width="0.06"
-                        />
-                      }
-
-                      <!-- Synergy Connections -->
-                      @for (seg of map.synergySegments; track $index) {
-                        <line
-                          [attr.x1]="seg.x1"
-                          [attr.y1]="seg.y1"
-                          [attr.x2]="seg.x2"
-                          [attr.y2]="seg.y2"
-                          stroke="#1b8a52"
-                          stroke-width="0.04"
-                          stroke-dasharray="0.14 0.1"
-                          stroke-opacity="0.55"
-                        />
-                      }
-
-                      <!-- Canopy Spreads & Plant Markers -->
-                      @for (pt of map.points; track pt.uid) {
-                        <circle
-                          [attr.cx]="pt.x"
-                          [attr.cy]="pt.y"
-                          [attr.r]="pt.r"
-                          [attr.fill]="pt.color"
-                          fill-opacity="0.14"
-                          [attr.stroke]="pt.color"
-                          stroke-width="0.04"
-                          stroke-opacity="0.65"
-                        />
-                        <circle
-                          [attr.cx]="pt.x"
-                          [attr.cy]="pt.y"
-                          r="0.13"
-                          [attr.fill]="pt.color"
-                          stroke="#ffffff"
-                          stroke-width="0.04"
-                        />
-                        <text
-                          [attr.x]="pt.x"
-                          [attr.y]="pt.y - 0.2"
-                          text-anchor="middle"
-                          font-size="0.28"
-                          font-weight="700"
-                          fill="#14261c"
-                          stroke="#faf9f4"
-                          stroke-width="0.06"
-                          paint-order="stroke"
-                        >
-                          {{ pt.name }}
-                        </text>
-                      }
-
-                      <!-- Compass North -->
-                      <text
-                        [attr.x]="map.vbW / 2"
-                        [attr.y]="map.pad * 0.65"
-                        text-anchor="middle"
-                        font-size="0.32"
-                        font-weight="700"
-                        fill="#1b6b43"
-                      >
-                        N ↑
-                      </text>
-                    </svg>
-                  </div>
-                </div>
-              }
-
-              <!-- Nursery Shopping Checklist -->
-              <div class="space-y-2.5">
-                <div class="flex items-center justify-between">
-                  <h3 class="font-display font-bold text-sm text-[#14261c]">
-                    Nursery Shopping List ({{ planner.plants().length }} total plants)
-                  </h3>
-                  <span class="font-mono text-[11px] text-[#1b6b43] font-semibold">
-                    Guild Score: {{ planner.guildScore() }}/100
-                  </span>
-                </div>
-
-                @if (planner.nurseryList().length === 0) {
-                  <p class="text-xs text-[#56695d] italic">No plants placed yet.</p>
-                } @else {
-                  <div class="divide-y divide-[#e8efe9] border border-[#dce4de] rounded-xl overflow-hidden">
-                    @for (item of planner.nurseryList(); track item.spec.id) {
-                      <div class="p-3 bg-white flex items-start gap-3">
-                        <input
-                          type="checkbox"
-                          class="mt-1 rounded border-[#b9ccb9] text-[#1b6b43] print:border-black"
-                        />
-                        <div class="w-10 h-10 rounded-lg bg-[#f5efe2] border border-[#e4dac5] p-0.5 shrink-0">
-                          <img
-                            [src]="'assets/side/' + item.spec.id + '.png'"
-                            [alt]="item.spec.name"
-                            class="w-full h-full object-contain"
-                          />
-                        </div>
-                        <div class="min-w-0 flex-1">
-                          <div class="flex flex-wrap items-center justify-between gap-2">
-                            <div>
-                              <span class="font-mono font-bold text-xs text-[#1b6b43] mr-1.5">{{ item.count }}×</span>
-                              <span class="font-display font-bold text-sm text-[#14261c]">{{ item.spec.name }}</span>
-                              <span class="italic text-[11px] text-[#56695d] ml-1.5">{{ item.spec.scientificName }}</span>
-                            </div>
-                            <span class="font-mono text-[10px] px-2 py-0.5 rounded bg-[#f1f5f2] text-[#2d4a39]">
-                              L{{ item.spec.layer }} · {{ item.spec.layerLabel }}
-                            </span>
-                          </div>
-                          <p class="text-xs text-[#4b5f53] mt-0.5">{{ item.plantingTip }}</p>
-                        </div>
-                      </div>
-                    }
-                  </div>
-                }
-              </div>
-
-              <!-- Active Site & Spacing Notes -->
-              @if (planner.spatialLinks().length > 0) {
-                <div class="space-y-2">
-                  <h3 class="font-display font-bold text-sm text-[#14261c]">
-                    Site &amp; Companion Notes
-                  </h3>
-                  <div class="space-y-1.5 text-xs">
-                    @for (link of planner.spatialLinks(); track $index) {
-                      <div
-                        class="px-3 py-1.5 rounded-lg border"
-                        [class]="
-                          link.kind === 'warning'
-                            ? 'bg-[#fceaea] border-[#f0c7c7] text-[#8a2323]'
-                            : 'bg-[#edf7f0] border-[#cce6d4] text-[#14472c]'
-                        "
-                      >
-                        {{ link.kind === 'warning' ? '⚠' : '✓' }} {{ link.label }}
-                      </div>
-                    }
-                  </div>
-                </div>
-              }
-            </div>
-          </div>
-        </div>
+        <app-planting-plan-modal (close)="showPlantingPlan.set(false)" />
       }
 
       <!-- Root-Level Botanical Plate Lightbox -->
@@ -1006,6 +813,9 @@ export class AppComponent {
   readonly layerMeta = LAYER_META;
   readonly functionMeta = FUNCTION_META;
   readonly presets = GUILD_PRESETS;
+  readonly featuredPresets = FEATURED_PRESET_IDS
+    .map((id) => GUILD_PRESETS.find((p) => p.id === id))
+    .filter((p): p is GuildPreset => !!p);
   readonly presetCategories: Array<'All' | PresetCategory> = [
     'All',
     'Orchard',
@@ -1016,6 +826,7 @@ export class AppComponent {
 
   readonly showLayerLegend = signal(false);
   readonly paletteCollapsed = signal(false);
+  readonly showSiteMenu = signal(false);
   readonly showLibrary = signal(false);
   readonly showPlantingPlan = signal(false);
   readonly selectedCategory = signal<'All' | PresetCategory>('All');
@@ -1038,67 +849,6 @@ export class AppComponent {
         s.shortNote.toLowerCase().includes(q)
       );
     });
-  });
-
-  readonly printLayoutData = computed(() => {
-    const plants = this.planner.plants();
-    if (plants.length === 0) return null;
-    // Track plot shape and custom dimensions
-    this.planner.plotShape();
-    this.planner.customWidth();
-    this.planner.customHeight();
-    const w = this.planner.yardWidth;
-    const h = this.planner.yardHeight;
-    const pad = 0.7;
-
-    const gridX: number[] = [];
-    for (let x = 0; x <= w; x++) gridX.push(pad + x);
-    const gridY: number[] = [];
-    for (let y = 0; y <= h; y++) gridY.push(pad + y);
-
-    const plantByUid = new Map(plants.map((p) => [p.uid, p]));
-    const seenPairs = new Set<string>();
-    const synergySegments: Array<{ x1: number; y1: number; x2: number; y2: number }> = [];
-    for (const link of this.planner.spatialLinks()) {
-      if (link.kind !== 'synergy' || link.fromUid === link.toUid) continue;
-      const key = [link.fromUid, link.toUid].sort().join(':');
-      if (seenPairs.has(key)) continue;
-      seenPairs.add(key);
-      const a = plantByUid.get(link.fromUid);
-      const b = plantByUid.get(link.toUid);
-      if (!a || !b) continue;
-      synergySegments.push({ x1: pad + a.x, y1: pad + a.y, x2: pad + b.x, y2: pad + b.y });
-    }
-
-    const points = plants
-      .map((p) => {
-        const spec = SPECIES_BY_ID[p.speciesId];
-        if (!spec) return null;
-        return {
-          uid: p.uid,
-          name: spec.name,
-          x: pad + p.x,
-          y: pad + p.y,
-          r: spec.radiusMeters,
-          color: spec.color,
-          layer: spec.layer,
-        };
-      })
-      .filter((pt): pt is NonNullable<typeof pt> => pt !== null)
-      // Draw larger canopies first so smaller herbs/groundcovers remain legible on top
-      .sort((a, b) => a.layer - b.layer);
-
-    return {
-      w,
-      h,
-      pad,
-      vbW: w + pad * 2,
-      vbH: h + pad * 2,
-      gridX,
-      gridY,
-      synergySegments,
-      points,
-    };
   });
 
   onSearchInput(event: Event): void {
@@ -1131,18 +881,6 @@ export class AppComponent {
     input.value = '';
   }
 
-  applyCustomSize(wStr: string, hStr: string): void {
-    const w = Number(wStr);
-    const h = Number(hStr);
-    if (!Number.isNaN(w) && !Number.isNaN(h)) {
-      this.planner.setCustomDimensions(w, h);
-    }
-  }
-
-  printPlan(): void {
-    window.print();
-  }
-
   uniquePresetSpecies(preset: GuildPreset): string[] {
     return Array.from(new Set(preset.plants.map((p) => p.speciesId)));
   }
@@ -1162,19 +900,10 @@ export class AppComponent {
   @HostListener('window:keydown.escape')
   onEscape(): void {
     this.lightboxSpecies.set(null);
+    this.showSiteMenu.set(false);
     this.showLibrary.set(false);
     this.showPlantingPlan.set(false);
     this.planner.activeBrushSpeciesId.set(null);
-  }
-
-  onClimateChange(event: Event): void {
-    const val = (event.target as HTMLSelectElement).value as ClimateZone;
-    this.planner.climate.set(val);
-  }
-
-  onSoilChange(event: Event): void {
-    const val = (event.target as HTMLSelectElement).value as SoilType;
-    this.planner.soilType.set(val);
   }
 
   copyShareLink(): void {
