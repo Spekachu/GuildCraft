@@ -1,4 +1,4 @@
-import { Injectable, computed, signal } from '@angular/core';
+import { Injectable, computed, effect, signal } from '@angular/core';
 import {
   ClimateZone,
   EcoFunction,
@@ -17,12 +17,31 @@ import {
 } from '../data/guild-species';
 
 const STORAGE_KEY = 'guildcraft_layout_v1';
+const STATE_STORAGE_KEY = 'guildcraft_state_v1';
 const SAVED_GUILDS_KEY = 'guildcraft_saved_guilds_v1';
+
+interface PersistedState {
+  activePresetId: string | null;
+  climate: ClimateZone;
+  soilType: SoilType;
+  plotShape: PlotShape;
+  customWidth: number | null;
+  customHeight: number | null;
+  groundStyle: GroundStyle;
+  unit: UnitSystem;
+  showPath: boolean;
+  showNorthWall: boolean;
+  showShade: boolean;
+  showSynergies: boolean;
+  showLabels: boolean;
+}
 
 export interface SavedGuild {
   id: string;
   name: string;
   climate: ClimateZone;
+  soilType?: SoilType;
+  groundStyle?: GroundStyle;
   plotShape?: PlotShape;
   createdAt: number;
   plants: Array<{ speciesId: string; x: number; y: number }>;
@@ -73,6 +92,31 @@ export class GuildPlannerService {
   private readonly redoStack = signal<PlacedPlant[][]>([]);
   readonly canUndo = computed(() => this.undoStack().length > 0);
   readonly canRedo = computed(() => this.redoStack().length > 0);
+
+  constructor() {
+    effect(() => {
+      const state: PersistedState = {
+        activePresetId: this.activePresetId(),
+        climate: this.climate(),
+        soilType: this.soilType(),
+        plotShape: this.plotShape(),
+        customWidth: this.customWidth(),
+        customHeight: this.customHeight(),
+        groundStyle: this.groundStyle(),
+        unit: this.unit(),
+        showPath: this.showPath(),
+        showNorthWall: this.showNorthWall(),
+        showShade: this.showShade(),
+        showSynergies: this.showSynergies(),
+        showLabels: this.showLabels(),
+      };
+      try {
+        localStorage.setItem(STATE_STORAGE_KEY, JSON.stringify(state));
+      } catch {
+        // ignore
+      }
+    });
+  }
 
   formatLength(meters: number): string {
     if (this.unit() === 'ft') {
@@ -806,6 +850,8 @@ export class GuildPlannerService {
       id: `sg_${Date.now()}`,
       name: clean,
       climate: this.climate(),
+      soilType: this.soilType(),
+      groundStyle: this.groundStyle(),
       plotShape: this.plotShape(),
       createdAt: Date.now(),
       plants: this.plants().map((p) => ({ speciesId: p.speciesId, x: p.x, y: p.y })),
@@ -822,6 +868,8 @@ export class GuildPlannerService {
     const found = this.savedGuilds().find((g) => g.id === id);
     if (!found) return;
     this.climate.set(found.climate);
+    if (found.soilType) this.soilType.set(found.soilType);
+    if (found.groundStyle) this.groundStyle.set(found.groundStyle);
     this.plotShape.set(found.plotShape ?? 'circle');
     this.activePresetId.set(null);
     this.plants.set(
@@ -848,6 +896,8 @@ export class GuildPlannerService {
   getShareUrl(): string {
     const payload = {
       c: this.climate(),
+      st: this.soilType(),
+      g: this.groundStyle(),
       s: this.plotShape(),
       p: this.plants().map((pl) => [pl.speciesId, pl.x, pl.y]),
     };
@@ -860,6 +910,7 @@ export class GuildPlannerService {
     return JSON.stringify(
       {
         climate: this.climate(),
+        soilType: this.soilType(),
         yardMeters: { width: this.yardWidth, height: this.yardHeight },
         guildScore: this.guildScore(),
         plants: this.plants().map((p) => ({
@@ -877,6 +928,29 @@ export class GuildPlannerService {
   private persist(): void {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(this.plants()));
+    } catch {
+      // ignore
+    }
+  }
+
+  private restorePersistedState(): void {
+    try {
+      const raw = localStorage.getItem(STATE_STORAGE_KEY);
+      if (!raw) return;
+      const st = JSON.parse(raw) as Partial<PersistedState>;
+      if (st.activePresetId !== undefined) this.activePresetId.set(st.activePresetId);
+      if (st.climate) this.climate.set(st.climate);
+      if (st.soilType) this.soilType.set(st.soilType);
+      if (st.plotShape) this.plotShape.set(st.plotShape);
+      if (st.customWidth !== undefined) this.customWidth.set(st.customWidth);
+      if (st.customHeight !== undefined) this.customHeight.set(st.customHeight);
+      if (st.groundStyle) this.groundStyle.set(st.groundStyle);
+      if (st.unit) this.unit.set(st.unit);
+      if (typeof st.showPath === 'boolean') this.showPath.set(st.showPath);
+      if (typeof st.showNorthWall === 'boolean') this.showNorthWall.set(st.showNorthWall);
+      if (typeof st.showShade === 'boolean') this.showShade.set(st.showShade);
+      if (typeof st.showSynergies === 'boolean') this.showSynergies.set(st.showSynergies);
+      if (typeof st.showLabels === 'boolean') this.showLabels.set(st.showLabels);
     } catch {
       // ignore
     }
@@ -904,10 +978,14 @@ export class GuildPlannerService {
         const json = decodeURIComponent(escape(atob(encoded)));
         const parsed = JSON.parse(json) as {
           c?: ClimateZone;
+          st?: SoilType;
+          g?: GroundStyle;
           s?: PlotShape;
           p?: Array<[string, number, number]>;
         };
         if (parsed.c) this.climate.set(parsed.c);
+        if (parsed.st) this.soilType.set(parsed.st);
+        if (parsed.g) this.groundStyle.set(parsed.g);
         if (parsed.s) this.plotShape.set(parsed.s);
         if (Array.isArray(parsed.p) && parsed.p.length > 0) {
           this.activePresetId.set(null);
@@ -925,7 +1003,8 @@ export class GuildPlannerService {
       // ignore malformed share hash
     }
 
-    // 2. Fallback to localStorage
+    // 2. Fallback to localStorage (restore full site/preset settings + plants)
+    this.restorePersistedState();
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) {
